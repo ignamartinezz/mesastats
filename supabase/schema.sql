@@ -62,6 +62,13 @@ alter table public.games enable row level security;
 alter table public.matches enable row level security;
 alter table public.match_results enable row level security;
 
+-- Privilegios de service_role (la clave del backend): en algunos proyectos,
+-- las tablas creadas desde el editor SQL NO le conceden permisos solas y la
+-- API responde 403 «permission denied for table …» aunque el editor SQL
+-- (que corre como postgres) funcione perfecto. Bloque idempotente:
+grant select, insert, update, delete on all tables in schema public to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
+
 -- Juegos precargados (no duplica si ya existen por slug).
 insert into public.games (slug, name, icon, accent_color, scoring_mode)
 select *
