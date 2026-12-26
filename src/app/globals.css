@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+/* Modo oscuro por defecto: el proveedor de tema suma/quita .dark en <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --p-bg: #f6f7f9;
+  --p-surface: #ffffff;
+  --p-muted: #eceff4;
+  --p-text: #17222e;
+  --p-text-muted: #5c6a78;
+  --p-line: #dfe4ec;
+  --p-accent: #d97706;
+  --p-accent-text: #ffffff;
+  --p-success: #059669;
+  --p-danger: #dc2626;
+  --p-warning: #b45309;
+}
+
+.dark {
+  --p-bg: #0b1016;
+  --p-surface: #121a23;
+  --p-muted: #1a2430;
+  --p-text: #e8eef5;
+  --p-text-muted: #93a1b0;
+  --p-line: #233140;
+  --p-accent: #f5b642;
+  --p-accent-text: #201503;
+  --p-success: #34d399;
+  --p-danger: #f87171;
+  --p-warning: #fbbf24;
+}
+
+/* Tokens del design system: cada utility de color usada en JSX necesita su
+   --color-* apuntando a la variable de tema (si falta, Tailwind 4 no genera
+   la clase y el elemento queda sin estilo en silencio). */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-background: var(--p-bg);
+  --color-card: var(--p-surface);
+  --color-muted: var(--p-muted);
+  --color-foreground: var(--p-text);
+  --color-muted-foreground: var(--p-text-muted);
+  --color-border: var(--p-line);
+  --color-accent: var(--p-accent);
+  --color-accent-foreground: var(--p-accent-text);
+  --color-success: var(--p-success);
+  --color-danger: var(--p-danger);
+  --color-warning: var(--p-warning);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-border bg-card;
+  }
+  .input {
+    @apply w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent/60;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-accent text-accent-foreground hover:opacity-90;
+  }
+  .btn-ghost {
+    @apply border border-border text-foreground hover:bg-muted;
+  }
+  .btn-danger {
+    @apply bg-danger text-white hover:opacity-90;
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,105 @@
+import Link from 'next/link';
+import { Dices, Plus, Trophy, Users } from 'lucide-react';
+
+import { MatchCard } from '@/components/match-card.tsx';
+import { PlayerAvatar } from '@/components/player-avatar.tsx';
+import { EmptyState, PageHeader, StatCard } from '@/components/ui.tsx';
+import { getGames, getMatches, getPlayers, toHistoryMatches } from '@/lib/data.ts';
+import { computeLeaderboard } from '@/lib/stats.ts';
+import { formatNumber } from '@/lib/utils.ts';
+
+export default async function HomePage() {
+  const [matches, games, players] = await Promise.all([
+    getMatches(),
+    getGames(),
+    getPlayers({ includeInactive: true }),
+  ]);
+  const activePlayers = players.filter((p) => p.is_active);
+
+  if (matches.length === 0) {
+    return (
+      <div>
+        <PageHeader title="Inicio" subtitle="El centro de mando de las mesas del grupo." />
+        <EmptyState
+          icon={Dices}
+          title="Carguemos la primera partida"
+          description={
+            activePlayers.length === 0
+              ? 'Primero creá los jugadores del grupo; después ya podés registrar la primera partida.'
+              : 'Ya están los jugadores cargados: registrá la primera partida y de acá en más todo suma al ranking.'
+          }
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {activePlayers.length === 0 ? (
+                <Link href="/players" className="btn btn-primary">
+                  <Users size={16} strokeWidth={2.5} /> Crear jugadores
+                </Link>
+              ) : null}
+              <Link href="/matches/new" className="btn btn-primary">
+                <Plus size={16} strokeWidth={2.5} /> Registrar partida
+              </Link>
+            </div>
+          }
+        />
+      </div>
+    );
+  }
+
+  const history = toHistoryMatches(matches);
+  const leaderboard = computeLeaderboard(history);
+  const leader = leaderboard[0];
+  const leaderPlayer = leader ? players.find((p) => p.id === leader.playerId) : undefined;
+
+  const countByGame = new Map<string, number>();
+  for (const h of history) countByGame.set(h.gameId, (countByGame.get(h.gameId) ?? 0) + 1);
+  const topGameEntry = [...countByGame.entries()].sort((a, b) => b[1] - a[1])[0];
+  const topGame = games.find((g) => g.id === topGameEntry?.[0]);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Inicio" subtitle="Lo último de las mesas del grupo." />
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StatCard label="Partidas registradas" value={matches.length} icon={Dices} />
+        <StatCard
+          label="Juego más jugado"
+          value={topGame ? `${topGame.icon ?? '🎲'} ${topGame.name}` : '—'}
+          hint={topGameEntry ? `${topGameEntry[1]} ${topGameEntry[1] === 1 ? 'partida' : 'partidas'}` : undefined}
+        />
+        <StatCard
+          label="Líder del ranking"
+          icon={Trophy}
+          value={
+            leaderPlayer ? (
+              <span className="flex items-center gap-2 truncate">
+                <PlayerAvatar name={leaderPlayer.name} color={leaderPlayer.avatar_color} size="sm" />
+                {leaderPlayer.nickname || leaderPlayer.name}
+              </span>
+            ) : (
+              '—'
+            )
+          }
+          hint={leader ? `${formatNumber(leader.weightedPoints)} pts ponderados` : undefined}
+        />
+      </div>
+
+      <Link href="/matches/new" className="btn btn-primary h-12 w-full text-base">
+        <Plus size={18} strokeWidth={2.5} /> Registrar partida
+      </Link>
+
+      <section>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-bold">Últimas partidas</h2>
+          <Link href="/matches" className="text-sm font-semibold text-accent">
+            Ver todo
+          </Link>
+        </div>
+        <div className="space-y-3">
+          {matches.slice(0, 5).map((m) => (
+            <MatchCard key={m.id} match={m} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
