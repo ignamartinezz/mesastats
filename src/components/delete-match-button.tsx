@@ -20,7 +20,6 @@ export function DeleteMatchButton({ matchId, gameName }: { matchId: string; game
     if (result.ok) {
       showToast({ title: 'Partida eliminada', variant: 'success' });
       router.push('/matches');
-      router.refresh();
     } else {
       showToast({ title: 'No pudimos eliminarla', description: result.error, variant: 'error' });
     }

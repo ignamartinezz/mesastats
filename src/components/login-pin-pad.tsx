@@ -31,7 +31,6 @@ export function LoginPinPad() {
       });
       if (response.ok) {
         router.replace('/');
-        router.refresh();
         return;
       }
       const body: unknown = await response.json().catch(() => null);

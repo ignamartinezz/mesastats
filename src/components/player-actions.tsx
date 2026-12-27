@@ -41,7 +41,6 @@ export function PlayerActions({ player, hasMatches }: { player: Player; hasMatch
     if (result.ok) {
       showToast({ title: 'Jugador eliminado', variant: 'success' });
       router.push('/players');
-      router.refresh();
     } else {
       showToast({ title: 'No se puede eliminar', description: result.error, variant: 'error' });
     }

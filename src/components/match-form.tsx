@@ -293,8 +293,9 @@ export function MatchForm({
 
     if (result.ok) {
       showToast({ title: isEdit ? 'Cambios guardados' : '¡Partida registrada! 🎉', variant: 'success' });
+      // Solo push: la página de destino ya trae datos frescos (evita un
+      // refresh extra del POST que duplicaba el viaje al servidor).
       router.push(`/matches/${result.data.matchId}`);
-      router.refresh();
     } else {
       showToast({ title: 'No pudimos guardar la partida', description: result.error, variant: 'error' });
     }
