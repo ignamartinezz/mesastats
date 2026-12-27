@@ -48,7 +48,9 @@ export function LoginPinPad() {
     }
   };
 
-  const slots = Math.max(4, pin.length);
+  // Siempre se muestran los 8 símbolos y se van llenando al tipear: así el
+  // pad comunica la capacidad máxima y no delata el largo real del PIN.
+  const slots = 8;
 
   return (
     <form
