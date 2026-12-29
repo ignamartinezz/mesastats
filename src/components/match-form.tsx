@@ -75,26 +75,40 @@ function parseScore(raw: string): number | null {
 
 const STEPS = ['Juego', 'Detalles', 'Jugadores', 'Puntajes'] as const;
 
+export interface MatchFormPrefill {
+  /** Precarga desde el Tablero TM (query params de /matches/new). */
+  gameId?: string;
+  generations?: number;
+  /** Corporación sugerida por posición de selección de jugador. */
+  corporations?: string[];
+}
+
 export function MatchForm({
   games,
   players,
   corporations,
   initial,
+  prefill,
 }: {
   games: Game[];
   players: Player[];
   corporations: Record<string, string[]>;
   initial?: MatchFormInitial;
+  prefill?: MatchFormPrefill;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const isEdit = initial !== undefined;
 
   const [step, setStep] = useState(0);
-  const [gameId, setGameId] = useState<string | null>(initial?.gameId ?? null);
+  const [gameId, setGameId] = useState<string | null>(initial?.gameId ?? prefill?.gameId ?? null);
   const [playedAt, setPlayedAt] = useState(initial?.playedAt ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
-  const [matchMeta, setMatchMeta] = useState<Record<string, EditableValue>>(toEditableMeta(initial?.matchMetadata));
+  const [matchMeta, setMatchMeta] = useState<Record<string, EditableValue>>(() => {
+    const base = toEditableMeta(initial?.matchMetadata);
+    if (prefill?.generations && !initial) base.generations = prefill.generations;
+    return base;
+  });
   const [selected, setSelected] = useState<string[]>(initial?.results.map((r) => r.playerId) ?? []);
   const [rows, setRows] = useState<Record<string, RowState>>(() => {
     const out: Record<string, RowState> = {};
@@ -199,7 +213,14 @@ export function MatchForm({
   };
 
   const togglePlayer = (id: string) => {
-    setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+    if (selected.includes(id)) {
+      setSelected((current) => current.filter((x) => x !== id));
+      return;
+    }
+    // Precarga desde el Tablero TM: corporación sugerida por posición.
+    const suggestedCorporation = prefill?.corporations?.[selected.length];
+    setSelected((current) => (current.includes(id) ? current : [...current, id]));
+    if (suggestedCorporation) setRowMeta(id, 'corporation', suggestedCorporation);
   };
 
   const goTo = (next: number) => {

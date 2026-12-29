@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ChartColumnBig, Dices, Info, Swords, Trophy } from 'lucide-react';
+import { ChartColumnBig, Dices, Info, Sprout, Swords, Trophy } from 'lucide-react';
 
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
 import { ScoreDistributionChart } from '@/components/score-distribution-chart.tsx';
@@ -455,6 +455,12 @@ function TerraformingMarsCard({
           </div>
         </div>
       ) : null}
+      <Link
+        href="/tools/terraforming-mars"
+        className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent"
+      >
+        <Sprout size={14} strokeWidth={2.5} /> Abrir el tablero en vivo
+      </Link>
     </Card>
   );
 }

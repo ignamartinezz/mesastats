@@ -15,6 +15,7 @@ import {
   Home,
   LogOut,
   Plus,
+  Sprout,
   Users,
 } from 'lucide-react';
 
@@ -43,6 +44,7 @@ const SIDEBAR_NAV = [
   { href: '/stats', label: 'Estadísticas', icon: ChartColumnBig },
   { href: '/players', label: 'Jugadores', icon: Users },
   { href: '/games', label: 'Juegos', icon: Gamepad2 },
+  { href: '/tools/terraforming-mars', label: 'Tablero TM', icon: Sprout },
 ] as const;
 
 function SidebarLink({
