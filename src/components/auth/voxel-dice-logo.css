@@ -1,0 +1,348 @@
+/* VoxelDiceLogo — dado voxel 3D en CSS puro. Prefijo vdl-* para no colisionar. */
+
+/* ── Encuadre ─────────────────────────────────────────────── */
+.vdl-frame {
+  position: relative;
+  width: 9rem;   /* 144px */
+  height: 9rem;
+  display: grid;
+  place-items: center;
+  border-radius: 1rem;
+  cursor: pointer;
+  overflow: visible;
+  outline: none;
+  background:
+    radial-gradient(circle at 50% 42%,
+      color-mix(in srgb, var(--p-accent) 10%, transparent) 0%,
+      transparent 62%),
+    linear-gradient(160deg, var(--p-surface), var(--p-muted));
+  border: 1px solid var(--p-line);
+  transition: box-shadow 200ms ease, transform 200ms ease;
+}
+
+.vdl-frame:hover {
+  box-shadow: 0 0 24px color-mix(in srgb, var(--p-accent) 18%, transparent);
+}
+
+.vdl-frame:focus-visible {
+  box-shadow: 0 0 0 2px var(--p-accent);
+  outline: 2px solid var(--p-accent);
+  outline-offset: 2px;
+}
+
+.dark .vdl-frame {
+  background:
+    radial-gradient(circle at 50% 42%,
+      rgba(79, 70, 229, 0.08) 0%,
+      transparent 62%),
+    linear-gradient(160deg, var(--p-surface), var(--p-muted));
+}
+
+/* ── Escenario 3D ─────────────────────────────────────────── */
+.vdl-scene {
+  position: relative;
+  width: 70px;
+  height: 70px;
+  transform-style: preserve-3d;
+  perspective: 700px;
+  animation: vdl-cycle 5.2s linear infinite;
+}
+
+/* Brillo central del núcleo, visible solo al desarmarse. */
+.vdl-core-glow {
+  position: absolute;
+  inset: -20px;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    var(--p-accent) 0%,
+    transparent 70%);
+  opacity: 0;
+  transform: translateZ(0);
+  pointer-events: none;
+}
+
+/* ── Voxel ────────────────────────────────────────────────── */
+.vdl-voxel {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  /* Estado ensamblado: cada voxel en su octante. */
+  transform: translate3d(var(--tx), var(--ty), var(--tz));
+  animation: vdl-voxel-cycle 5.2s linear infinite;
+  animation-delay: var(--stagger);
+}
+
+/* ── Caras ────────────────────────────────────────────────── */
+.vdl-face {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px; /* centradas en el voxel */
+  left: 50%;
+  top: 50%;
+  border-radius: 3px;
+  backface-visibility: hidden;
+}
+
+/* Superficie del dado con iluminación simulada por cara. */
+.vdl-front,
+.vdl-back {
+  background: color-mix(in srgb, var(--p-surface) 88%, var(--p-accent) 4%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-line) 70%, transparent);
+}
+.vdl-right,
+.vdl-left {
+  background: color-mix(in srgb, var(--p-surface) 80%, var(--p-line) 12%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-line) 70%, transparent);
+}
+.vdl-top {
+  background: color-mix(in srgb, var(--p-surface) 94%, white 6%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-line) 70%, transparent);
+}
+.vdl-bottom {
+  background: color-mix(in srgb, var(--p-surface) 70%, var(--p-line) 22%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-line) 70%, transparent);
+}
+
+/* Caras internas: núcleo luminoso ámbar. */
+.vdl-voxel .vdl-front,
+.vdl-voxel .vdl-back,
+.vdl-voxel .vdl-right,
+.vdl-voxel .vdl-left,
+.vdl-voxel .vdl-top,
+.vdl-voxel .vdl-bottom {
+  /* base opaca; el interior se logra con un pseudo-elemento detrás */
+}
+
+/* Truco: cada cara lleva un interior luminoso que asoma al desarmarse
+   (la cara exterior es semi-cubierta por el borde; al separarse los
+   voxeles, el glow del escenario + estas caras internas traseras dan
+   el efecto). Usamos un segundo plano interno por cara vía ::after. */
+.vdl-face::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 2px;
+  background: radial-gradient(circle at 50% 50%,
+    var(--p-accent) 0%,
+    color-mix(in srgb, var(--p-accent) 70%, transparent) 60%,
+    transparent 100%);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+/* Posicionamiento de las 6 caras (34px, half = 17px). */
+.vdl-front  { transform: translateZ(17px); }
+.vdl-back   { transform: rotateY(180deg) translateZ(17px); }
+.vdl-right  { transform: rotateY(90deg) translateZ(17px); }
+.vdl-left   { transform: rotateY(-90deg) translateZ(17px); }
+.vdl-top    { transform: rotateX(90deg) translateZ(17px); }
+.vdl-bottom { transform: rotateX(-90deg) translateZ(17px); }
+
+/* ── Pips ─────────────────────────────────────────────────── */
+.vdl-face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  /* pips dibujados con radial-gradients múltiples, deterministas */
+}
+
+/* Front: 1 pip grande centrado (acento). */
+.vdl-front::before {
+  background: radial-gradient(circle 5px at 50% 50%,
+    var(--p-accent) 98%, transparent 100%);
+}
+
+/* Top: 4 pips en cuadrado. */
+.vdl-top::before {
+  background:
+    radial-gradient(circle 3.5px at 30% 30%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 70% 30%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 30% 70%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 70% 70%, var(--p-accent) 98%, transparent 100%);
+}
+
+/* Right: 3 pips en diagonal. */
+.vdl-right::before {
+  background:
+    radial-gradient(circle 3.5px at 28% 28%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 50% 50%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 72% 72%, var(--p-accent) 98%, transparent 100%);
+}
+
+/* Left: 5 pips. */
+.vdl-left::before {
+  background:
+    radial-gradient(circle 3.5px at 28% 28%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 72% 28%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 50% 50%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 28% 72%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 72% 72%, var(--p-accent) 98%, transparent 100%);
+}
+
+/* Back: 2 pips. */
+.vdl-back::before {
+  background:
+    radial-gradient(circle 3.5px at 30% 30%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 70% 70%, var(--p-accent) 98%, transparent 100%);
+}
+
+/* Bottom: 6 pips en dos columnas de 3. */
+.vdl-bottom::before {
+  background:
+    radial-gradient(circle 3.5px at 30% 25%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 30% 50%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 30% 75%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 70% 25%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 70% 50%, var(--p-accent) 98%, transparent 100%),
+    radial-gradient(circle 3.5px at 70% 75%, var(--p-accent) 98%, transparent 100%);
+}
+
+/* Sombra inset leve en los pips: la logramos con drop-shadow del gradiente
+   vía un box-shadow general sutil en la cara (los pips ya tienen borde
+   tonal por el color-mix). */
+
+/* ── Coreografía continua (5.2s) ──────────────────────────── */
+/* Grupo: flota, gira y en el tramo 65-100% gira 180deg extra. */
+@keyframes vdl-cycle {
+  0% {
+    transform: rotateX(18deg) rotateY(0deg) translateY(0px);
+  }
+  19% {
+    transform: rotateX(6deg) rotateY(72deg) translateY(-4px);
+  }
+  38% {
+    transform: rotateX(-12deg) rotateY(144deg) translateY(4px);
+  }
+  65% {
+    transform: rotateX(-12deg) rotateY(216deg) translateY(0px);
+  }
+  100% {
+    transform: rotateX(18deg) rotateY(360deg) translateY(0px);
+  }
+}
+
+/* Voxels: ensamblados hasta 38%, desarme con micro-rotación hasta 65%,
+   rearme elástico hasta 100%. El delay por voxel hace el stagger. */
+@keyframes vdl-voxel-cycle {
+  0%, 38% {
+    transform: translate3d(var(--tx), var(--ty), var(--tz))
+               rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  65% {
+    transform: translate3d(var(--ox), var(--oy), var(--oz))
+               rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(var(--rz));
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    transform: translate3d(var(--tx), var(--ty), var(--tz))
+               rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+}
+
+/* Glow del núcleo: aparece durante el desarme. */
+@keyframes vdl-glow-cycle {
+  0%, 36% { opacity: 0; }
+  50%     { opacity: 0.9; }
+  65%     { opacity: 0.7; }
+  78%, 100% { opacity: 0; }
+}
+
+.vdl-scene .vdl-core-glow {
+  animation: vdl-glow-cycle 5.2s linear infinite;
+}
+
+/* Interior luminoso de las caras: visible solo en el tramo de desarme.
+   Lo sincronizamos con una animación de opacity en ::after. */
+@keyframes vdl-inner-cycle {
+  0%, 38% { opacity: 0; }
+  52%     { opacity: 1; }
+  65%     { opacity: 1; }
+  80%, 100% { opacity: 0; }
+}
+
+.vdl-scene .vdl-face::after {
+  animation: vdl-inner-cycle 5.2s linear infinite;
+  animation-delay: var(--stagger, 0ms);
+  transition: none;
+}
+
+/* ── Ciclo extra por click (corre una sola vez) ───────────── */
+.vdl-scene.vdl-burst {
+  animation: vdl-burst-group 1.9s cubic-bezier(0.4, 0, 0.2, 1) 1;
+}
+
+.vdl-scene.vdl-burst .vdl-voxel {
+  animation: vdl-burst-voxel 1.9s cubic-bezier(0.4, 0, 0.2, 1) 1;
+  animation-delay: var(--stagger);
+}
+
+.vdl-scene.vdl-burst .vdl-core-glow {
+  animation: vdl-burst-glow 1.9s linear 1;
+}
+
+.vdl-scene.vdl-burst .vdl-face::after {
+  animation: vdl-burst-inner 1.9s linear 1;
+  animation-delay: var(--stagger, 0ms);
+}
+
+@keyframes vdl-burst-group {
+  0%   { transform: rotateX(18deg) rotateY(0deg) translateY(0px); }
+  55%  { transform: rotateX(-12deg) rotateY(90deg) translateY(2px); }
+  100% { transform: rotateX(18deg) rotateY(180deg) translateY(0px); }
+}
+
+@keyframes vdl-burst-voxel {
+  0%, 30% {
+    transform: translate3d(var(--tx), var(--ty), var(--tz))
+               rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  62% {
+    transform: translate3d(var(--ox), var(--oy), var(--oz))
+               rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(var(--rz));
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    transform: translate3d(var(--tx), var(--ty), var(--tz))
+               rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+}
+
+@keyframes vdl-burst-glow {
+  0%, 28% { opacity: 0; }
+  48%     { opacity: 0.9; }
+  62%     { opacity: 0.7; }
+  80%, 100% { opacity: 0; }
+}
+
+@keyframes vdl-burst-inner {
+  0%, 30% { opacity: 0; }
+  50%     { opacity: 1; }
+  62%     { opacity: 1; }
+  82%, 100% { opacity: 0; }
+}
+
+/* ── Accesibilidad: reduced motion ────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .vdl-scene,
+  .vdl-scene.vdl-burst,
+  .vdl-scene .vdl-voxel,
+  .vdl-scene .vdl-core-glow,
+  .vdl-scene .vdl-face::after {
+    animation: none !important;
+  }
+
+  /* Vista isométrica estática nítida. */
+  .vdl-scene,
+  .vdl-scene.vdl-burst {
+    transform: rotateX(-24deg) rotateY(32deg);
+  }
+
+  .vdl-scene .vdl-core-glow,
+  .vdl-scene .vdl-face::after {
+    opacity: 0;
+  }
+}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { LoginPanel } from '../../components/auth/LoginPanel.tsx';
+import VoxelDiceLogo from '../../components/auth/VoxelDiceLogo.tsx';
 import { sanitizeRedirectPath } from '../../lib/security.ts';
 
 export const metadata: Metadata = { title: 'Ingresar' };
@@ -18,7 +19,7 @@ export default async function LoginPage({
     <main className="grid min-h-dvh place-items-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent text-3xl">🎲</span>
+          <VoxelDiceLogo className="mx-auto mb-2" />
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight">MesaStats</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Entrá con tu cuenta y seguí las mesas del grupo en vivo.
