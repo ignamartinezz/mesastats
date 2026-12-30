@@ -21,6 +21,8 @@ export interface ServerEnv {
   groupInviteCode: string;
   /** Email del admin (case-insensitive, email verificado). Vacío = sin bypass. */
   adminEmail: string;
+  /** Beta cerrada del onboarding: exige GROUP_INVITE_CODE salvo 'false'. */
+  betaInviteRequired: boolean;
 }
 
 let cached: ServerEnv | null = null;
@@ -43,6 +45,7 @@ export function getServerEnv(): ServerEnv {
     supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY as string,
     groupInviteCode: process.env.GROUP_INVITE_CODE as string,
     adminEmail: (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase(),
+    betaInviteRequired: process.env.BETA_INVITE_REQUIRED !== 'false',
   };
   return cached;
 }

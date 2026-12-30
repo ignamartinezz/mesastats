@@ -150,6 +150,7 @@ console.log('[5/5] Auditoría de archivos: cero secretos en el cliente…');
     /SUPABASE_SERVICE_ROLE_KEY/,
     /GROUP_INVITE_CODE/,
     /ADMIN_EMAIL\b/,
+    /BETA_INVITE_REQUIRED/,
     /process\.env\.(?!NEXT_PUBLIC_)[A-Z_]/,
   ];
   const SERVER_MODULES = /from ['"](?:\.\.|@\/)\/?lib\/(?:supabase|auth|data|env)\.ts['"]/;

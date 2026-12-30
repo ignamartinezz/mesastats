@@ -4,19 +4,22 @@ import { Dices, Plus, Sprout, Trophy, Users } from 'lucide-react';
 import { MatchCard } from '@/components/match-card.tsx';
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
 import { EmptyState, PageHeader, StatCard } from '@/components/ui.tsx';
-import { getGames, getMatches, getPlayers, toHistoryMatches } from '@/lib/data.ts';
+import { getGames, getPlayers } from '@/lib/data.ts';
+import { loadScopedView } from '@/lib/scope.ts';
 import { computeLeaderboard } from '@/lib/stats.ts';
 import { formatNumber } from '@/lib/utils.ts';
 
-export default async function HomePage() {
-  const [matches, games, players] = await Promise.all([
-    getMatches(),
-    getGames(),
-    getPlayers({ includeInactive: true }),
-  ]);
-  const activePlayers = players.filter((p) => p.is_active);
+export const dynamic = 'force-dynamic';
 
-  if (matches.length === 0) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ scope?: string }> }) {
+  const sp = await searchParams;
+  const view = await loadScopedView(sp.scope);
+  const { allMatches, scopedMatches, scopedHistory, activeGroups, scope } = view;
+  const [games, players] = await Promise.all([getGames(), getPlayers({ includeInactive: true })]);
+  const activePlayers = players.filter((p) => p.is_active);
+  const activeGroup = scope !== 'all' && scope !== 'standalone' ? activeGroups.find((g) => g.groupId === scope.groupId) : undefined;
+
+  if (allMatches.length === 0) {
     return (
       <div>
         <PageHeader title="Inicio" subtitle="El centro de mando de las mesas del grupo." />
@@ -48,22 +51,55 @@ export default async function HomePage() {
     );
   }
 
-  const history = toHistoryMatches(matches);
-  const leaderboard = computeLeaderboard(history);
+  const subtitle =
+    activeGroup
+      ? `${activeGroup.icon ?? '🎲'} ${activeGroup.name}: lo último de la mesa.`
+      : scope === 'standalone'
+        ? 'Solo partidas sueltas, sin grupo.'
+        : 'Lo último de las mesas del grupo.';
+
+  const groupsById = new Map(activeGroups.map((g) => [g.groupId, g]));
+
+  if (scopedMatches.length === 0) {
+    return (
+      <div>
+        <PageHeader title="Inicio" subtitle={subtitle} />
+        <EmptyState
+          icon={Dices}
+          title="Nada en este alcance todavía"
+          description={
+            activeGroup
+              ? `Todavía no hay partidas registradas en «${activeGroup.name}». Registrá la primera y las stats del grupo arrancan acá.`
+              : 'Todavía no hay partidas sueltas: las que registres sin grupo quedan acá.'
+          }
+          action={
+            <Link
+              href={`/matches/new${activeGroup ? `?scope=${activeGroup.groupId}` : ''}`}
+              className="btn btn-primary"
+            >
+              <Plus size={16} strokeWidth={2.5} /> Registrar partida
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const leaderboard = computeLeaderboard(scopedHistory);
   const leader = leaderboard[0];
   const leaderPlayer = leader ? players.find((p) => p.id === leader.playerId) : undefined;
 
   const countByGame = new Map<string, number>();
-  for (const h of history) countByGame.set(h.gameId, (countByGame.get(h.gameId) ?? 0) + 1);
+  for (const h of scopedHistory) countByGame.set(h.gameId, (countByGame.get(h.gameId) ?? 0) + 1);
   const topGameEntry = [...countByGame.entries()].sort((a, b) => b[1] - a[1])[0];
   const topGame = games.find((g) => g.id === topGameEntry?.[0]);
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Inicio" subtitle="Lo último de las mesas del grupo." />
+      <PageHeader title="Inicio" subtitle={subtitle} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="Partidas registradas" value={matches.length} icon={Dices} />
+        <StatCard label="Partidas registradas" value={scopedMatches.length} icon={Dices} />
         <StatCard
           label="Juego más jugado"
           value={topGame ? `${topGame.icon ?? '🎲'} ${topGame.name}` : '—'}
@@ -87,7 +123,10 @@ export default async function HomePage() {
       </div>
 
       <div className="flex gap-2">
-        <Link href="/matches/new" className="btn btn-primary h-12 flex-1 text-base">
+        <Link
+          href={`/matches/new${activeGroup ? `?scope=${activeGroup.groupId}` : ''}`}
+          className="btn btn-primary h-12 flex-1 text-base"
+        >
           <Plus size={18} strokeWidth={2.5} /> Registrar partida
         </Link>
         <Link href="/tools/terraforming-mars" className="btn btn-ghost h-12 shrink-0 px-3.5 text-sm">
@@ -103,9 +142,16 @@ export default async function HomePage() {
           </Link>
         </div>
         <div className="space-y-3">
-          {matches.slice(0, 5).map((m) => (
-            <MatchCard key={m.id} match={m} />
-          ))}
+          {scopedMatches.slice(0, 5).map((m) => {
+            const g = m.groupId ? groupsById.get(m.groupId) : undefined;
+            return (
+              <MatchCard
+                key={m.id}
+                match={m}
+                group={g ? { name: g.name, icon: g.icon, accentColor: g.accentColor } : undefined}
+              />
+            );
+          })}
         </div>
       </section>
     </div>

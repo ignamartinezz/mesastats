@@ -4,18 +4,52 @@ import { Gamepad2 } from 'lucide-react';
 
 import { MatchForm, type MatchFormPrefill } from '@/components/match-form.tsx';
 import { EmptyState, PageHeader } from '@/components/ui.tsx';
-import { collectCorporations, getGames, getMatches, getPlayers } from '@/lib/data.ts';
+import { requireAuthorizedPlayer } from '@/lib/auth.ts';
+import {
+  collectCorporations,
+  getActiveGroupMembers,
+  getActiveGroupsForPlayer,
+  getGames,
+  getMatches,
+  getPlayers,
+} from '@/lib/data.ts';
 
 export const metadata: Metadata = { title: 'Registrar partida' };
+export const dynamic = 'force-dynamic';
 
 export default async function NewMatchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ game?: string; generations?: string; corporation?: string; corporations?: string }>;
+  searchParams: Promise<{
+    game?: string;
+    generations?: string;
+    corporation?: string;
+    corporations?: string;
+    scope?: string;
+  }>;
 }) {
   const sp = await searchParams;
-  const [games, players, matches] = await Promise.all([getGames(), getPlayers(), getMatches()]);
+  const session = await requireAuthorizedPlayer();
+  const [games, players, matches, activeGroups] = await Promise.all([
+    getGames(),
+    getPlayers(),
+    getMatches(),
+    getActiveGroupsForPlayer(session.player.id),
+  ]);
   const corporations = collectCorporations(matches);
+
+  // Miembros activos por grupo (para priorizarlos al elegir la mesa).
+  const groupMembers: Record<string, string[]> = {};
+  for (const group of activeGroups) {
+    const members = await getActiveGroupMembers(group.groupId);
+    groupMembers[group.groupId] = members.map((m) => m.playerId);
+  }
+  const groups = activeGroups.map((g) => ({
+    id: g.groupId,
+    name: g.name,
+    icon: g.icon,
+    accentColor: g.accentColor,
+  }));
 
   // Precarga desde el Tablero TM:
   // /matches/new?game=terraforming-mars&generations=5&corporation=Teractor
@@ -24,6 +58,11 @@ export default async function NewMatchPage({
   if (sp.game) {
     const game = games.find((g) => g.slug === sp.game);
     if (game) prefill.gameId = game.id;
+  }
+  // Grupo preseleccionado desde ?scope= (CTA de un grupo o selector global).
+  if (sp.scope) {
+    const group = activeGroups.find((g) => g.groupId === sp.scope);
+    if (group) prefill.groupId = group.groupId;
   }
   const generations = Number(sp.generations);
   if (Number.isFinite(generations) && generations >= 1) {
@@ -56,6 +95,8 @@ export default async function NewMatchPage({
           games={games}
           players={players}
           corporations={corporations}
+          groups={groups}
+          groupMembers={groupMembers}
           prefill={Object.keys(prefill).length > 0 ? prefill : undefined}
         />
       )}

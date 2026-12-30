@@ -2,13 +2,15 @@
  * Tests unitarios de src/lib/stats.ts (node --test, sin dependencias).
  *
  * Cubre lo exigido por la spec: ranking ponderado por tamaño de mesa,
- * winrates, empates, rachas, némesis/rivales e insights por juego.
+ * winrates, empates, rachas, némesis/rivales, insights por juego y el
+ * alcance de estadísticas por grupo (applyStatsScope).
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
   MIN_SHARED_FOR_NEMESIS,
+  applyStatsScope,
   buildCumulativeWins,
   catanInsights,
   computeGameSummary,
@@ -515,4 +517,58 @@ test('histograma de puntajes: bins parejos y caso degenerado', () => {
   assert.equal(single.length, 1);
   assert.equal(single[0]?.count, 1);
   assert.deepEqual(scoreHistogram([], 4), []);
+});
+
+/* ── alcance de estadísticas (grupos) ────────────────────────────────── */
+
+const scopedMatches: HistoryMatch[] = [
+  match('sc1', '2026-09-01T00:00:00.000Z', [result('a', 10, 1, true), result('b', 8, 2, false)], {
+    groupId: 'g1',
+  }),
+  match('sc2', '2026-09-02T00:00:00.000Z', [result('a', 11, 1, true), result('b', 9, 2, false)], {
+    groupId: 'g2',
+  }),
+  match('sc3', '2026-09-03T00:00:00.000Z', [result('a', 12, 1, true), result('b', 10, 2, false)], {
+    groupId: null,
+  }),
+  match('sc4', '2026-09-04T00:00:00.000Z', [result('a', 13, 1, true), result('b', 11, 2, false)]),
+];
+
+test('applyStatsScope: "all" devuelve las partidas tal cual', () => {
+  assert.deepEqual(applyStatsScope(scopedMatches, 'all'), scopedMatches);
+});
+
+test('applyStatsScope: "standalone" solo partidas sueltas (groupId null o ausente)', () => {
+  const filtered = applyStatsScope(scopedMatches, 'standalone');
+  assert.deepEqual(filtered.map((m) => m.id), ['sc3', 'sc4']);
+});
+
+test('applyStatsScope: el grupo exacto filtra por matches.group_id', () => {
+  assert.deepEqual(applyStatsScope(scopedMatches, { groupId: 'g1' }).map((m) => m.id), ['sc1']);
+  assert.deepEqual(applyStatsScope(scopedMatches, { groupId: 'g2' }).map((m) => m.id), ['sc2']);
+});
+
+test('applyStatsScope: las partidas de un ex-miembro SIGUEN contando en el grupo', () => {
+  // 'ex' jugó dos partidas de g1 y después dejó el grupo: el filtro es por
+  // matches.group_id, no por membresía vigente, así que sus partidas
+  // siguen dentro del alcance (y en el leaderboard) del grupo.
+  const g1Matches: HistoryMatch[] = [
+    match('x1', '2026-10-01T00:00:00.000Z', [result('a', 10, 1, true), result('ex', 8, 2, false)], {
+      groupId: 'g1',
+    }),
+    match('x2', '2026-10-02T00:00:00.000Z', [result('ex', 12, 1, true), result('a', 9, 2, false)], {
+      groupId: 'g1',
+    }),
+    match('x3', '2026-10-03T00:00:00.000Z', [result('a', 11, 1, true), result('b', 9, 2, false)], {
+      groupId: null,
+    }),
+  ];
+  const scoped = applyStatsScope(g1Matches, { groupId: 'g1' });
+  assert.deepEqual(scoped.map((m) => m.id), ['x1', 'x2'], 'las dos partidas de g1 siguen');
+
+  const rows = computeLeaderboard(scoped);
+  const ex = rows.find((r) => r.playerId === 'ex');
+  assert.ok(ex, 'el ex-miembro sigue contando en las estadísticas del grupo');
+  assert.equal(ex?.played, 2);
+  assert.equal(ex?.wins, 1);
 });

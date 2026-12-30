@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/stats.test.ts src/lib/games.test.ts src/lib/security.test.ts src/lib/auth.test.ts src/lib/terraforming-mars.test.ts",
+    "test": "node --test src/lib/stats.test.ts src/lib/groups.test.ts src/lib/games.test.ts src/lib/security.test.ts src/lib/auth.test.ts src/lib/terraforming-mars.test.ts",
     "verify": "node --import ./scripts/register-hooks.mjs scripts/verify-security.ts"
   },
   "dependencies": {

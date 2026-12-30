@@ -49,6 +49,8 @@ export const resultInputSchema = z.object({
 
 export const matchInputSchema = z.object({
   gameId: uuidSchema,
+  /** Grupo de juego (null = partida suelta); membresía validada en el servidor. */
+  groupId: z.uuid('Grupo inválido.').nullable().optional(),
   /** Valor datetime-local (yyyy-MM-ddTHH:mm) en hora del grupo. */
   playedAt: z.string().trim().min(1, 'Elegí cuándo se jugó la partida.'),
   notes: z.string().trim().max(500, 'Las notas: máximo 500 caracteres.').default(''),

@@ -7,7 +7,8 @@ import { ScoreDistributionChart } from '@/components/score-distribution-chart.ts
 import { WinsEvolutionChart, type ChartPlayer } from '@/components/wins-evolution-chart.tsx';
 import { Badge, Card, EmptyState, PageHeader } from '@/components/ui.tsx';
 import { CATAN_COLORS, SCORING_MODE_LABELS } from '@/lib/games.ts';
-import { getGames, getMatches, getPlayers, toHistoryMatches } from '@/lib/data.ts';
+import { getGames, getPlayers } from '@/lib/data.ts';
+import { loadScopedView } from '@/lib/scope.ts';
 import {
   buildCumulativeWins,
   catanInsights,
@@ -57,19 +58,21 @@ function streakLabel(streak: { type: 'win' | 'loss' | 'none'; count: number }): 
 export default async function StatsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; game?: string }>;
+  searchParams: Promise<{ tab?: string; game?: string; scope?: string; allGames?: string }>;
 }) {
   const sp = await searchParams;
-  const [matches, games, players] = await Promise.all([
-    getMatches(),
-    getGames(),
-    getPlayers({ includeInactive: true }),
-  ]);
-  const history = toHistoryMatches(matches);
+  const view = await loadScopedView(sp.scope);
+  const { allMatches, scopedMatches, activeGroups, scope } = view;
+  const history = view.scopedHistory;
+  const [games, players] = await Promise.all([getGames(), getPlayers({ includeInactive: true })]);
   const playersById = new Map<string, Player>(players.map((p) => [p.id, p]));
   const tab = sp.tab === 'juego' ? 'juego' : 'global';
+  const activeGroup =
+    scope !== 'all' && scope !== 'standalone' ? activeGroups.find((g) => g.groupId === scope.groupId) : undefined;
+  const scopeSuffix =
+    activeGroup ? `&scope=${activeGroup.groupId}` : scope === 'standalone' ? '&scope=standalone' : '';
 
-  if (history.length === 0) {
+  if (allMatches.length === 0) {
     return (
       <div>
         <PageHeader title="Estadísticas" />
@@ -87,19 +90,50 @@ export default async function StatsPage({
     );
   }
 
+  const subtitle = activeGroup
+    ? `Stats de «${activeGroup.name}» — usá el selector de arriba para cambiar el alcance.`
+    : scope === 'standalone'
+      ? 'Stats de las partidas sueltas (sin grupo).'
+      : 'El grupo en números: ranking, rachas y cruces.';
+
+  if (scopedMatches.length === 0) {
+    return (
+      <div>
+        <PageHeader title="Estadísticas" subtitle={subtitle} />
+        <EmptyState
+          icon={ChartColumnBig}
+          title="Nada en este alcance todavía"
+          description={
+            activeGroup
+              ? `Todavía no hay partidas en «${activeGroup.name}»: las stats del grupo arrancan con la primera.`
+              : 'Todavía no hay partidas sueltas: las que registres sin grupo se analizan acá.'
+          }
+          action={
+            <Link
+              href={`/matches/new${activeGroup ? `?scope=${activeGroup.groupId}` : ''}`}
+              className="btn btn-primary"
+            >
+              Registrar una partida
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      <PageHeader title="Estadísticas" subtitle="El grupo en números: ranking, rachas y cruces." />
+      <PageHeader title="Estadísticas" subtitle={subtitle} />
 
       <div className="card grid grid-cols-2 p-1">
         <Link
-          href="/stats?tab=global"
+          href={`/stats?tab=global${scopeSuffix}`}
           className={cn('rounded-xl py-2 text-center text-sm font-semibold transition-colors', tab === 'global' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground')}
         >
           Global
         </Link>
         <Link
-          href="/stats?tab=juego"
+          href={`/stats?tab=juego${scopeSuffix}`}
           className={cn('rounded-xl py-2 text-center text-sm font-semibold transition-colors', tab === 'juego' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground')}
         >
           Por juego
@@ -109,7 +143,14 @@ export default async function StatsPage({
       {tab === 'global' ? (
         <GlobalStats history={history} playersById={playersById} />
       ) : (
-        <GameStatsTab history={history} games={games} playersById={playersById} selectedSlug={sp.game} />
+        <GameStatsTab
+          history={history}
+          games={games}
+          playersById={playersById}
+          selectedSlug={sp.game}
+          extraQuery={scopeSuffix}
+          showAllGames={sp.allGames === '1'}
+        />
       )}
     </div>
   );
@@ -252,18 +293,28 @@ async function GameStatsTab({
   games,
   playersById,
   selectedSlug,
+  extraQuery = '',
+  showAllGames = false,
 }: {
   history: HistoryMatch[];
   games: Game[];
   playersById: Map<string, Player>;
   selectedSlug?: string;
+  /** Sufijo de query ya codificado (p. ej. '&scope=<id>') para preservar el alcance. */
+  extraQuery?: string;
+  /** Ver también los juegos del catálogo global sin partidas en el alcance. */
+  showAllGames?: boolean;
 }) {
   const gamesWithMatches = games.filter((g) => history.some((h) => h.gameId === g.id));
-  if (gamesWithMatches.length === 0) {
+  if (gamesWithMatches.length === 0 && !showAllGames) {
+    return <EmptyState icon={Dices} title="Ningún juego tiene partidas en este alcance todavía" />;
+  }
+  const catalog = showAllGames ? games : gamesWithMatches;
+  const game =
+    catalog.find((g) => g.slug === selectedSlug) ?? gamesWithMatches[0] ?? catalog[0];
+  if (!game) {
     return <EmptyState icon={Dices} title="Ningún juego tiene partidas todavía" />;
   }
-  const game =
-    gamesWithMatches.find((g) => g.slug === selectedSlug) ?? gamesWithMatches[0];
   const gameHistory = history.filter((h) => h.gameId === game.id);
   const summary = computeGameSummary(gameHistory);
   const withScores = game.scoring_mode !== 'winner_only';
@@ -274,13 +325,13 @@ async function GameStatsTab({
   return (
     <div className="space-y-5">
       {/* selector de juego */}
-      <div className="flex flex-wrap gap-2">
-        {gamesWithMatches.map((g) => {
+      <div className="flex flex-wrap items-center gap-2">
+        {catalog.map((g) => {
           const active = g.id === game.id;
           return (
             <Link
               key={g.id}
-              href={`/stats?tab=juego&game=${g.slug}`}
+              href={`/stats?tab=juego&game=${g.slug}${extraQuery}${showAllGames ? '&allGames=1' : ''}`}
               className={cn(
                 'card flex items-center gap-2 px-3 py-2 text-sm font-semibold transition-colors',
                 active ? 'border-accent ring-2 ring-accent/40' : 'hover:border-accent/40',
@@ -291,6 +342,12 @@ async function GameStatsTab({
             </Link>
           );
         })}
+        <Link
+          href={`/stats?tab=juego${extraQuery}${showAllGames ? '' : '&allGames=1'}`}
+          className="text-xs font-semibold text-muted-foreground underline underline-offset-2 hover:text-accent"
+        >
+          {showAllGames ? 'Ver solo los jugados acá' : 'Ver todo el catálogo'}
+        </Link>
       </div>
 
       <div className="card overflow-x-auto p-0">

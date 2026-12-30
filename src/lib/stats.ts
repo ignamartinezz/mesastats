@@ -29,8 +29,31 @@ export interface HistoryMatch {
   gameId: string;
   playedAt: string;
   scoringMode: ScoringMode;
+  /** Grupo de juego de la partida (null o ausente = partida suelta). */
+  groupId?: string | null;
   metadata: Record<string, unknown> | null;
   results: HistoryResult[];
+}
+
+/* ── alcance de estadísticas (grupos de juego) ───────────────────────── */
+
+/**
+ * Filtra las partidas según el alcance elegido:
+ * - 'all': tal cual;
+ * - 'standalone': solo partidas sueltas (groupId null o ausente);
+ * - { groupId }: solo las partidas de ese grupo.
+ *
+ * El filtro es por matches.group_id, NUNCA por membresía vigente: las
+ * partidas que registró un ex-miembro antes de irse SIGUEN contando en
+ * las estadísticas del grupo.
+ */
+export function applyStatsScope(
+  matches: HistoryMatch[],
+  scope: 'all' | 'standalone' | { groupId: string },
+): HistoryMatch[] {
+  if (scope === 'all') return matches;
+  if (scope === 'standalone') return matches.filter((m) => m.groupId == null);
+  return matches.filter((m) => m.groupId === scope.groupId);
 }
 
 /* ── ranking de una partida ──────────────────────────────────────────── */

@@ -57,11 +57,25 @@ async function persistMatch(input: unknown, existingId?: string): Promise<Action
   }
 
   const cleanMatchMetadata: JsonObject = buildMatchMetadata(game.slug, data.metadata);
+  // Grupo de juego: se acepta solo si el autor es miembro activo.
+  const groupId = data.groupId ?? null;
+  if (groupId !== null) {
+    const { data: membership, error: memberError } = await db
+      .from('group_members')
+      .select('id')
+      .eq('group_id', groupId)
+      .eq('player_id', session.player.id)
+      .is('left_at', null)
+      .maybeSingle();
+    if (memberError) throw memberError;
+    if (!membership) return { ok: false, error: 'No sos miembro activo de ese grupo.' };
+  }
   const baseValues = {
     game_id: game.id,
     played_at: playedIso,
     notes: data.notes || null,
     metadata: Object.keys(cleanMatchMetadata).length > 0 ? cleanMatchMetadata : null,
+    group_id: groupId,
   };
 
   let matchId: string | null = existingId ?? null;

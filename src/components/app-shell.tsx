@@ -5,7 +5,7 @@
  * «registrar partida») y sidebar en escritorio.
  */
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import {
   ChartColumnBig,
@@ -23,6 +23,7 @@ import { cn } from '../lib/utils.ts';
 import { SiteFooter, SiteHeader } from './site-attribution.tsx';
 import { ThemeToggle } from './theme.tsx';
 import { UserMenu } from './auth/UserMenu.tsx';
+import { GroupSwitcher } from './groups/GroupSwitcher.tsx';
 
 function isActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
@@ -44,6 +45,7 @@ const SIDEBAR_NAV = [
   { href: '/matches/new', label: 'Registrar partida', icon: Plus },
   { href: '/stats', label: 'Estadísticas', icon: ChartColumnBig },
   { href: '/players', label: 'Jugadores', icon: Users },
+  { href: '/groups', label: 'Grupos', icon: Users },
   { href: '/games', label: 'Juegos', icon: Gamepad2 },
   { href: '/tools', label: 'Herramientas', icon: Wrench },
 ] as const;
@@ -82,8 +84,38 @@ export interface ShellSession {
   isAdmin: boolean;
 }
 
-export function AppShell({ session, children }: { session: ShellSession; children: ReactNode }) {
+/** Opción del selector de alcance (Todo / sueltas / grupos / gestionar). */
+export interface ShellScopeOption {
+  scope: string;
+  label: string;
+  icon: string | null;
+  accentColor: string | null;
+}
+
+export function AppShell({
+  session,
+  scopeOptions,
+  children,
+}: {
+  session: ShellSession;
+  scopeOptions: ShellScopeOption[];
+  children: ReactNode;
+}) {
   const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeScope = searchParams.get('scope') ?? 'all';
+
+  const handleScopeChange = (scope: string) => {
+    if (scope === 'manage') {
+      router.push('/groups');
+      return;
+    }
+    // El alcance aplica a Inicio, Historial y Stats; en el resto, Inicio.
+    const base = pathname === '/' || pathname === '/stats' || pathname === '/matches' ? pathname : '/';
+    router.push(`${base}?scope=${scope}`);
+  };
+
   const signOut = () => {
     void logoutAction();
   };
@@ -98,6 +130,9 @@ export function AppShell({ session, children }: { session: ShellSession; childre
           </span>
           <span className="text-lg font-extrabold tracking-tight">MesaStats</span>
         </Link>
+        <div className="mb-4">
+          <GroupSwitcher activeScope={activeScope} options={scopeOptions} onChange={handleScopeChange} />
+        </div>
         <nav className="flex flex-1 flex-col gap-1">
           {SIDEBAR_NAV.map((item) => (
             <SidebarLink
@@ -130,6 +165,9 @@ export function AppShell({ session, children }: { session: ShellSession; childre
           </span>
           <span className="text-base font-extrabold tracking-tight">MesaStats</span>
         </Link>
+        <div className="flex min-w-0 items-center gap-2">
+          <GroupSwitcher activeScope={activeScope} options={scopeOptions} onChange={handleScopeChange} />
+        </div>
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <UserMenu

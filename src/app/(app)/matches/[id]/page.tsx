@@ -4,9 +4,11 @@ import { notFound } from 'next/navigation';
 import { Crown, Pencil } from 'lucide-react';
 
 import { DeleteMatchButton } from '@/components/delete-match-button.tsx';
+import { MatchGroupAssign } from '@/components/groups/MatchGroupAssign.tsx';
 import { Badge } from '@/components/ui.tsx';
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
 import { requireAuthorizedPlayer } from '@/lib/auth.ts';
+import { getActiveGroupsForPlayer, getGroupById } from '@/lib/data.ts';
 import { getGameFormConfig, CATAN_COLORS } from '@/lib/games.ts';
 import { canEditMatch } from '@/lib/security.ts';
 import { getMatchById } from '@/lib/data.ts';
@@ -75,6 +77,8 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
     { playerId: session.player.id, role: session.isAdmin ? 'admin' : 'member' },
     { recordedByPlayerId: match.recordedByPlayerId ?? null },
   );
+  const matchGroup = match.groupId ? await getGroupById(match.groupId) : null;
+  const activeGroups = await getActiveGroupsForPlayer(session.player.id);
 
   const matchBadges: React.ReactNode[] = [];
   for (const field of config.matchFields) {
@@ -109,8 +113,17 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
           </span>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-extrabold leading-tight">{match.game.name}</h1>
-            <p className="text-xs text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               {formatDateTime(match.playedAt)} · {match.results.length} jugadores
+              {matchGroup ? (
+                <>
+                  {' · '}
+                  <span className="font-semibold" style={{ color: matchGroup.accent_color ?? undefined }}>
+                    {matchGroup.icon ? `${matchGroup.icon} ` : ''}
+                    {matchGroup.name}
+                  </span>
+                </>
+              ) : null}
             </p>
           </div>
         </div>
@@ -170,6 +183,13 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
           <Link href={`/matches/${match.id}/edit`} className="btn btn-ghost btn-sm">
             <Pencil size={16} strokeWidth={2.5} /> Editar
           </Link>
+        ) : null}
+        {canEdit ? (
+          <MatchGroupAssign
+            matchId={match.id}
+            currentGroupId={match.groupId}
+            groups={activeGroups.map((g) => ({ id: g.groupId, name: g.name, icon: g.icon }))}
+          />
         ) : null}
         {session.isAdmin ? <DeleteMatchButton matchId={match.id} gameName={match.game.name} /> : null}
       </div>

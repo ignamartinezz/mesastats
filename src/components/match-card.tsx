@@ -6,7 +6,14 @@ import type { MatchView } from '../lib/data.ts';
 import { displayScore, formatRelative } from '../lib/utils.ts';
 import { PlayerAvatar } from './player-avatar.tsx';
 
-export function MatchCard({ match }: { match: MatchView }) {
+export function MatchCard({
+  match,
+  group,
+}: {
+  match: MatchView;
+  /** Grupo de la partida, si se quiere mostrar el chip (solo datos públicos). */
+  group?: { name: string; icon: string | null; accentColor: string | null };
+}) {
   const winners = match.results.filter((r) => r.isWinner);
   const others = match.results.filter((r) => !r.isWinner);
   const withScores = match.game.scoring_mode !== 'winner_only';
@@ -24,8 +31,20 @@ export function MatchCard({ match }: { match: MatchView }) {
           </span>
           <div className="min-w-0">
             <p className="truncate font-semibold leading-tight">{match.game.name}</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               {formatRelative(match.playedAt)} · {match.results.length} jugadores
+              {group ? (
+                <>
+                  {' · '}
+                  <span
+                    className="font-semibold"
+                    style={{ color: group.accentColor ?? undefined }}
+                  >
+                    {group.icon ? `${group.icon} ` : ''}
+                    {group.name}
+                  </span>
+                </>
+              ) : null}
             </p>
           </div>
         </div>

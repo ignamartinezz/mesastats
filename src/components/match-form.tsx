@@ -23,6 +23,7 @@ import {
 
 import { createMatchAction, updateMatchAction } from '../actions/matches.ts';
 import { createPlayerAction } from '../actions/players.ts';
+import { addLocalPlayerToGroupAction } from '../actions/groups.ts';
 import {
   AVATAR_COLORS,
   buildMatchMetadata,
@@ -41,6 +42,8 @@ import { useToast } from './toast.tsx';
 export interface MatchFormInitial {
   matchId: string;
   gameId: string;
+  /** Grupo de la partida (null = suelta). */
+  groupId: string | null;
   playedAt: string;
   notes: string;
   matchMetadata: Record<string, unknown> | null;
@@ -81,18 +84,26 @@ export interface MatchFormPrefill {
   generations?: number;
   /** Corporación sugerida por posición de selección de jugador. */
   corporations?: string[];
+  /** Grupo preseleccionado (desde ?scope= de un grupo). */
+  groupId?: string | null;
 }
 
 export function MatchForm({
   games,
   players,
   corporations,
+  groups,
+  groupMembers,
   initial,
   prefill,
 }: {
   games: Game[];
   players: Player[];
   corporations: Record<string, string[]>;
+  /** Grupos activos del usuario (para elegir mesa) — vacío si no tiene. */
+  groups: Array<{ id: string; name: string; icon: string | null; accentColor: string | null }>;
+  /** Miembros activos por grupo (para priorizarlos en el paso de jugadores). */
+  groupMembers: Record<string, string[]>;
   initial?: MatchFormInitial;
   prefill?: MatchFormPrefill;
 }) {
@@ -102,6 +113,7 @@ export function MatchForm({
 
   const [step, setStep] = useState(0);
   const [gameId, setGameId] = useState<string | null>(initial?.gameId ?? prefill?.gameId ?? null);
+  const [groupId, setGroupId] = useState<string | null>(initial?.groupId ?? prefill?.groupId ?? null);
   const [playedAt, setPlayedAt] = useState(initial?.playedAt ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [matchMeta, setMatchMeta] = useState<Record<string, EditableValue>>(() => {
@@ -255,6 +267,23 @@ export function MatchForm({
     setQuickNickname('');
     setQuickOpen(false);
     showToast({ title: `${result.data.player.name} se sumó a la mesa`, variant: 'success' });
+    // Si hay un grupo elegido, el jugador nuevo entra al grupo (best-effort:
+    // la partida se puede igualmente sin la membresía).
+    if (groupId) {
+      const groupResult = await addLocalPlayerToGroupAction({
+        groupId,
+        name: result.data.player.name,
+        nickname: result.data.player.nickname ?? undefined,
+        avatarColor: result.data.player.avatar_color ?? quickColor,
+      });
+      if (!groupResult.ok) {
+        showToast({
+          title: 'No pudimos agregarlo al grupo',
+          description: `${groupResult.error} La partida se puede registrar igual.`,
+          variant: 'error',
+        });
+      }
+    }
   };
 
   const submit = async () => {
@@ -300,6 +329,7 @@ export function MatchForm({
 
     const payload = {
       gameId: game.id,
+      groupId,
       playedAt,
       notes,
       metadata: buildMatchMetadata(game.slug, matchMeta),
@@ -324,7 +354,17 @@ export function MatchForm({
 
   /* ── render ─────────────────────────────────────────────────────────── */
 
-  const unselected = playersList.filter((p) => !selected.includes(p.id));
+  const unselected = (() => {
+    const memberIds = new Set(groupId ? (groupMembers[groupId] ?? []) : []);
+    return playersList
+      .filter((p) => !selected.includes(p.id))
+      .sort((a, b) => {
+        const aIn = memberIds.has(a.id) ? 0 : 1;
+        const bIn = memberIds.has(b.id) ? 0 : 1;
+        if (aIn !== bIn) return aIn - bIn;
+        return a.name.localeCompare(b.name);
+      });
+  })();
 
   return (
     <div>
@@ -355,9 +395,10 @@ export function MatchForm({
         })}
       </ol>
 
-      {/* Paso 1: juego */}
+      {/* Paso 1: juego (+ mesa/grupo) */}
       {step === 0 ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {games.map((g) => {
             const chosen = g.id === gameId;
             return (
@@ -388,10 +429,53 @@ export function MatchForm({
               </button>
             );
           })}
+          </div>
+
+          {/* ¿En qué grupo/mesa? */}
+          {groups.length > 0 || groupId !== null ? (
+            <div>
+              <p className="mb-1.5 text-sm font-semibold">
+                ¿En qué mesa? <span className="font-normal text-muted-foreground">(opcional)</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGroupId(null)}
+                  className={cn(
+                    'card flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors',
+                    groupId === null ? 'border-accent ring-2 ring-accent/40' : 'hover:border-accent/40',
+                  )}
+                >
+                  🎲 Partida suelta
+                </button>
+                {groups.map((g) => {
+                  const chosen = g.id === groupId;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setGroupId(g.id)}
+                      className={cn(
+                        'card flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors',
+                        chosen ? 'ring-2 ring-accent/40' : 'hover:border-accent/40',
+                      )}
+                      style={chosen ? { borderColor: g.accentColor ?? undefined } : undefined}
+                    >
+                      {g.icon ? `${g.icon} ` : ''}
+                      {g.name}
+                    </button>
+                  );
+                })}
+              </div>
+              {groupId !== null ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Los miembros del grupo aparecen primero al elegir jugadores, y los nuevos que crees entran solos al grupo.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
-
-      {/* Paso 2: fecha, notas y campos de la partida */}
       {step === 1 && game ? (
         <div className="space-y-4">
           <div>

@@ -29,6 +29,8 @@ export interface MatchView {
   metadata: Record<string, unknown> | null;
   boardImageUrl: string | null;
   recordedByPlayerId: string | null;
+  /** Grupo de juego (null = partida suelta). */
+  groupId: string | null;
   createdAt: string;
   results: MatchResultView[];
 }
@@ -128,6 +130,7 @@ function toMatchView(row: MatchesJoinRow): MatchView | null {
     metadata: (row.metadata ?? null) as Record<string, unknown> | null,
     boardImageUrl: row.board_image_url ?? null,
     recordedByPlayerId: row.recorded_by_player_id ?? null,
+    groupId: row.group_id ?? null,
     createdAt: row.created_at,
     results,
   };
@@ -139,6 +142,7 @@ export function toHistoryMatches(matches: MatchView[]): HistoryMatch[] {
     id: m.id,
     gameId: m.gameId,
     playedAt: m.playedAt,
+    groupId: m.groupId,
     scoringMode: m.game.scoring_mode,
     metadata: m.metadata,
     results: m.results.map((r) => ({
@@ -165,5 +169,155 @@ export function collectCorporations(matches: MatchView[]): Record<string, string
   }
   const out: Record<string, string[]> = {};
   for (const [gameId, set] of perGame) out[gameId] = [...set].sort((a, b) => a.localeCompare(b));
+  return out;
+}
+
+/* ── Grupos de juego (v2) ──────────────────────────────────────────────────
+ * Todas degradan amablemente si el dueño todavía no corrió
+ * supabase/migrate-groups.sql: listas vacías en vez de romper la app.
+ */
+
+export interface GroupMembershipView {
+  groupId: string;
+  slug: string;
+  name: string;
+  icon: string | null;
+  accentColor: string | null;
+  description: string | null;
+  myRole: 'owner' | 'admin' | 'member';
+}
+
+/** Grupos con membresía ACTIVA del jugador (left_at null). */
+export async function getActiveGroupsForPlayer(playerId: string): Promise<GroupMembershipView[]> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db
+    .from('group_members')
+    .select('role, left_at, groups ( id, slug, name, icon, accent_color, description )')
+    .eq('player_id', playerId)
+    .is('left_at', null)
+    .order('created_at', { ascending: true });
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    wrapDbError(error);
+  }
+  const out: GroupMembershipView[] = [];
+  for (const row of (data ?? []) as unknown as Array<{
+    role: string;
+    groups: { id: string; slug: string; name: string; icon: string | null; accent_color: string | null; description: string | null } | null;
+  }>) {
+    const g = row.groups;
+    if (!g) continue;
+    out.push({
+      groupId: g.id,
+      slug: g.slug,
+      name: g.name,
+      icon: g.icon ?? null,
+      accentColor: g.accent_color ?? null,
+      description: g.description ?? null,
+      myRole: row.role === 'owner' || row.role === 'admin' ? row.role : 'member',
+    });
+  }
+  return out;
+}
+
+/** Grupo por slug (o null si no existe). Incluye invite_code: solo servidor. */
+export async function getGroupBySlug(slug: string): Promise<{ id: string; slug: string; name: string; icon: string | null; accent_color: string | null; description: string | null; invite_code: string } | null> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from('groups').select('*').eq('slug', slug).maybeSingle();
+  if (error) {
+    if (isMissingTableError(error)) return null;
+    wrapDbError(error);
+  }
+  return (data as { id: string; slug: string; name: string; icon: string | null; accent_color: string | null; description: string | null; invite_code: string } | null) ?? null;
+}
+
+/** Grupo por id (para badges de partida, sin datos sensibles extra). */
+export async function getGroupById(id: string): Promise<{ id: string; slug: string; name: string; icon: string | null; accent_color: string | null } | null> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db
+    .from('groups')
+    .select('id, slug, name, icon, accent_color')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) {
+    if (isMissingTableError(error)) return null;
+    wrapDbError(error);
+  }
+  return (data as { id: string; slug: string; name: string; icon: string | null; accent_color: string | null } | null) ?? null;
+}
+
+/** Grupo por código de invitación (landing /groups/join/[code]). */
+export async function getGroupByInviteCode(code: string): Promise<{ id: string; slug: string; name: string; icon: string | null; accent_color: string | null; description: string | null } | null> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from('groups').select('*').eq('invite_code', code).maybeSingle();
+  if (error) {
+    if (isMissingTableError(error)) return null;
+    wrapDbError(error);
+  }
+  return (data as { id: string; slug: string; name: string; icon: string | null; accent_color: string | null; description: string | null } | null) ?? null;
+}
+
+/** Cantidad de miembros activos por grupo (para las cards). */
+export async function countActiveMembers(groupIds: string[]): Promise<Record<string, number>> {
+  if (groupIds.length === 0) return {};
+  const db = getSupabaseAdmin();
+  const { data, error } = await db
+    .from('group_members')
+    .select('group_id')
+    .in('group_id', groupIds)
+    .is('left_at', null);
+  if (error) {
+    if (isMissingTableError(error)) return {};
+    wrapDbError(error);
+  }
+  const out: Record<string, number> = {};
+  for (const row of (data ?? []) as unknown as Array<{ group_id: string }>) {
+    out[row.group_id] = (out[row.group_id] ?? 0) + 1;
+  }
+  return out;
+}
+
+/** Miembros ACTIVOS de un grupo (left_at null), con su perfil. */
+export async function getActiveGroupMembers(groupId: string): Promise<Array<{ playerId: string; role: string; joinedAt: string; player: Player }>> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db
+    .from('group_members')
+    .select('player_id, role, created_at, players ( * )')
+    .eq('group_id', groupId)
+    .is('left_at', null)
+    .order('created_at', { ascending: true });
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    wrapDbError(error);
+  }
+  const out: Array<{ playerId: string; role: string; joinedAt: string; player: Player }> = [];
+  for (const row of (data ?? []) as unknown as Array<{ player_id: string; role: string; created_at: string; players: Player | null }>) {
+    if (!row.players) continue;
+    out.push({ playerId: row.player_id, role: row.role, joinedAt: row.created_at, player: row.players });
+  }
+  return out;
+}
+
+/**
+ * Membresías (activas o pasadas) del jugador, para «Juega en:» y para saber
+ * qué grupos comparte un visitante con el perfil que está mirando.
+ */
+export async function getGroupMembershipsOfPlayer(playerId: string): Promise<Array<{ groupId: string; slug: string; name: string; icon: string | null; accentColor: string | null; leftAt: string | null }>> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db
+    .from('group_members')
+    .select('left_at, groups ( id, slug, name, icon, accent_color )')
+    .eq('player_id', playerId)
+    .order('created_at', { ascending: true });
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    wrapDbError(error);
+  }
+  const out: Array<{ groupId: string; slug: string; name: string; icon: string | null; accentColor: string | null; leftAt: string | null }> = [];
+  for (const row of (data ?? []) as unknown as Array<{ left_at: string | null; groups: { id: string; slug: string; name: string; icon: string | null; accent_color: string | null } | null }>) {
+    const g = row.groups;
+    if (!g) continue;
+    out.push({ groupId: g.id, slug: g.slug, name: g.name, icon: g.icon ?? null, accentColor: g.accent_color ?? null, leftAt: row.left_at ?? null });
+  }
   return out;
 }

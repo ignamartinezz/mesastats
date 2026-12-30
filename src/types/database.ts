@@ -14,6 +14,9 @@
 
 export type ScoringMode = 'highest_wins' | 'lowest_wins' | 'winner_only'
 
+/** Rol de membresía en un grupo (columna group_members.role). */
+export type GroupRoleDb = 'owner' | 'admin' | 'member'
+
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 export type JsonObject = { [key: string]: JsonValue }
 
@@ -97,6 +100,7 @@ export interface Database {
           board_image_url: string | null
           ai_analysis: JsonObject | null
           recorded_by_player_id: string | null
+          group_id: string | null
           created_at: string
         }
         Insert: {
@@ -108,6 +112,7 @@ export interface Database {
           board_image_url?: string | null
           ai_analysis?: JsonObject | null
           recorded_by_player_id?: string | null
+          group_id?: string | null
           created_at?: string
         }
         Update: {
@@ -118,6 +123,7 @@ export interface Database {
           board_image_url?: string | null
           ai_analysis?: JsonObject | null
           recorded_by_player_id?: string | null
+          group_id?: string | null
         }
         Relationships: []
       }
@@ -151,6 +157,62 @@ export interface Database {
         }
         Relationships: []
       }
+      groups: {
+        Row: {
+          id: string
+          slug: string
+          name: string
+          icon: string | null
+          accent_color: string | null
+          description: string | null
+          invite_code: string
+          created_by_player_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          slug: string
+          name: string
+          icon?: string | null
+          accent_color?: string | null
+          description?: string | null
+          invite_code: string
+          created_by_player_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          name?: string
+          icon?: string | null
+          accent_color?: string | null
+          description?: string | null
+          invite_code?: string
+          created_by_player_id?: string | null
+        }
+        Relationships: []
+      }
+      group_members: {
+        Row: {
+          id: string
+          group_id: string
+          player_id: string
+          role: GroupRoleDb
+          left_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          group_id: string
+          player_id: string
+          role?: GroupRoleDb
+          left_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          role?: GroupRoleDb
+          left_at?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -176,3 +238,7 @@ export type PlayerInsert = Database['public']['Tables']['players']['Insert']
 export type GameInsert = Database['public']['Tables']['games']['Insert']
 export type MatchInsert = Database['public']['Tables']['matches']['Insert']
 export type MatchResultInsert = Database['public']['Tables']['match_results']['Insert']
+export type Group = Database['public']['Tables']['groups']['Row']
+export type GroupMember = Database['public']['Tables']['group_members']['Row']
+export type GroupInsert = Database['public']['Tables']['groups']['Insert']
+export type GroupMemberInsert = Database['public']['Tables']['group_members']['Insert']

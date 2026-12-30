@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { linkPlayerAction } from '@/actions/auth.ts';
 import { OnboardingFlow } from '@/components/auth/OnboardingFlow.tsx';
 import { requireAuthenticatedUser } from '@/lib/auth.ts';
+import { getServerEnv } from '@/lib/env.ts';
 import { canClaimPlayer } from '@/lib/security.ts';
 import { getSupabaseAdmin } from '@/lib/supabase.ts';
 import type { ClaimablePlayer } from '@/types/auth.ts';
@@ -14,6 +15,11 @@ export const dynamic = 'force-dynamic';
 export default async function OnboardingPage() {
   const session = await requireAuthenticatedUser();
   if (session.player) redirect('/');
+
+  // Beta cerrada: mientras BETA_INVITE_REQUIRED !== 'false' se sigue pidiendo
+  // el código global del grupo (salvo ADMIN_EMAIL, que entra directo).
+  const betaInviteRequired = getServerEnv().betaInviteRequired;
+  const needsInviteCode = betaInviteRequired && !session.isAdmin;
 
   // Jugadores locales sin cuenta que se pueden reclamar (heredan historial).
   let claimable: ClaimablePlayer[] = [];
@@ -47,7 +53,7 @@ export default async function OnboardingPage() {
       <div className="w-full max-w-md">
         <OnboardingFlow
           claimable={claimable}
-          needsInviteCode={!session.isAdmin}
+          needsInviteCode={needsInviteCode}
           defaultName={session.user.name}
           defaultEmail={session.user.email}
           defaultAvatarUrl={session.user.avatarUrl}

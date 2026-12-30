@@ -121,7 +121,7 @@ export async function linkPlayerAction(input: LinkPlayerPayload): Promise<Onboar
     }
   }
 
-  if (!isAdminBypass && !verifyInviteCode(payload.inviteCode, env.groupInviteCode)) {
+  if (env.betaInviteRequired && !isAdminBypass && !verifyInviteCode(payload.inviteCode, env.groupInviteCode)) {
     if (!session.isAdmin) registerInviteFailure(limiterKey);
     return { ok: false, error: 'El código de invitación no es correcto. Pedíselo al admin del grupo.' };
   }

@@ -1,35 +1,67 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Dices, Trophy } from 'lucide-react';
 
 import { MatchCard } from '@/components/match-card.tsx';
 import { PlayerActions } from '@/components/player-actions.tsx';
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
+import { PlayerGroupsBadges } from '@/components/groups/PlayerGroupsBadges.tsx';
 import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import { WinsEvolutionChart } from '@/components/wins-evolution-chart.tsx';
 import { Badge, Card, PageHeader, StatCard } from '@/components/ui.tsx';
-import { getGames, getMatches, getPlayers, toHistoryMatches } from '@/lib/data.ts';
+import {
+  getActiveGroupsForPlayer,
+  getGames,
+  getGroupMembershipsOfPlayer,
+  getMatches,
+  getPlayers,
+  toHistoryMatches,
+} from '@/lib/data.ts';
+import { classifyPlayerGroups, resolveStatsScope } from '@/lib/groups.ts';
+import { filterMatchesForScope } from '@/lib/scope.ts';
 import { buildCumulativeWins, computeGameSummary, computeLeaderboard } from '@/lib/stats.ts';
 import { formatDate, formatNumber, formatPercent } from '@/lib/utils.ts';
 import type { Player } from '@/types/database.ts';
 
 export const metadata: Metadata = { title: 'Perfil' };
 
-export default async function PlayerProfilePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PlayerProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ scope?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   const session = await requireAuthorizedPlayer();
-  const [players, matches, games] = await Promise.all([
+  const [players, matches, games, memberships, viewerGroups] = await Promise.all([
     getPlayers({ includeInactive: true }),
     getMatches(),
     getGames(),
+    getGroupMembershipsOfPlayer(id),
+    getActiveGroupsForPlayer(session.player.id),
   ]);
   const player: Player | undefined = players.find((p) => p.id === id);
   if (!player) notFound();
 
-  const playerMatches = matches.filter((m) => m.results.some((r) => r.playerId === player.id));
+  // «Juega en:» — solo grupos activos; los compartidos con el visitante
+  // son clickeables; ajenos: badge informativo sin datos extra.
+  const viewerActiveIds = new Set(viewerGroups.map((g) => g.groupId));
+  const groupBadges = classifyPlayerGroups(memberships, viewerActiveIds);
+  const sharedGroups = viewerGroups.filter((g) =>
+    memberships.some((m) => m.groupId === g.groupId && m.leftAt === null),
+  );
+
+  // Alcance de stats: Global / sueltas / grupos COMPARTIDOS con el visitante.
+  const scope = resolveStatsScope(sp.scope, sharedGroups.map((g) => g.groupId));
+  const scopedMatches = filterMatchesForScope(matches, scope);
+  const playerMatches = scopedMatches.filter((m) => m.results.some((r) => r.playerId === player.id));
   const history = toHistoryMatches(playerMatches);
   const row = computeLeaderboard(history).find((r) => r.playerId === player.id);
   const displayName = player.nickname || player.name;
+  const activeScopeGroup = scope !== 'all' && scope !== 'standalone' ? sharedGroups.find((g) => g.groupId === scope.groupId) : undefined;
 
   const gameStats = games
     .map((game) => {
@@ -90,7 +122,43 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
             isOwn={session.player.id === player.id}
           />
         </div>
+
+        {/* «Juega en:» */}
+        {groupBadges.length > 0 ? (
+          <div className="mt-3 border-t border-border pt-3">
+            <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">Juega en:</p>
+            <PlayerGroupsBadges groups={groupBadges} />
+          </div>
+        ) : null}
       </Card>
+
+      {/* Pills de alcance rápido */}
+      {sharedGroups.length > 0 || scope === 'standalone' ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Link
+            href={`/players/${player.id}`}
+            className={scope === 'all' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+          >
+            Global
+          </Link>
+          <Link
+            href={`/players/${player.id}?scope=standalone`}
+            className={scope === 'standalone' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+          >
+            Sueltas
+          </Link>
+          {sharedGroups.map((g) => (
+            <Link
+              key={g.groupId}
+              href={`/players/${player.id}?scope=${g.groupId}`}
+              className={activeScopeGroup?.groupId === g.groupId ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+            >
+              {g.icon ? `${g.icon} ` : ''}
+              {g.name}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Partidas" value={row?.played ?? 0} icon={Dices} />
