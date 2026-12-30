@@ -34,6 +34,7 @@ const BOTTOM_NAV = [
   { href: '/matches', label: 'Partidas', icon: History },
   { href: '/matches/new', label: 'Registrar', icon: Plus, center: true },
   { href: '/stats', label: 'Stats', icon: ChartColumnBig },
+  { href: '/tools/terraforming-mars', label: 'Tablero', icon: Sprout },
   { href: '/players', label: 'Jugadores', icon: Users },
 ] as const;
 
@@ -138,7 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Barra inferior (móvil) */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <div className="relative grid h-16 grid-cols-5">
+        <div className="relative grid h-16 grid-cols-6">
           {BOTTOM_NAV.map((item) =>
             'center' in item && item.center ? (
               <Link

@@ -38,6 +38,9 @@ export default async function HomePage() {
               <Link href="/matches/new" className="btn btn-primary">
                 <Plus size={16} strokeWidth={2.5} /> Registrar partida
               </Link>
+              <Link href="/tools/terraforming-mars" className="btn btn-ghost">
+                <Sprout size={16} strokeWidth={2.5} /> Tablero TM
+              </Link>
             </div>
           }
         />
