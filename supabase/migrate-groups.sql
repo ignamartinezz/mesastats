@@ -33,6 +33,19 @@ create table if not exists public.group_members (
 alter table public.matches
   add column if not exists group_id uuid references public.groups(id) on delete set null;
 
+-- Retrofits (por si alguna tabla se creó a mano o con una versión vieja del
+-- archivo: create table if not exists NO corrige tablas preexistentes).
+alter table public.groups
+  add column if not exists icon text,
+  add column if not exists accent_color text,
+  add column if not exists description text,
+  add column if not exists created_by_player_id uuid references public.players(id) on delete set null,
+  add column if not exists created_at timestamptz not null default now();
+alter table public.group_members
+  add column if not exists role text not null default 'member',
+  add column if not exists left_at timestamptz,
+  add column if not exists created_at timestamptz not null default now();
+
 create unique index if not exists groups_invite_code_key on public.groups (invite_code);
 create index if not exists group_members_active_idx on public.group_members (group_id, player_id) where left_at is null;
 

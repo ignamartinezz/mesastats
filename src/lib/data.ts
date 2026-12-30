@@ -40,14 +40,26 @@ type MatchesJoinRow = MatchRow & {
   match_results: Array<MatchResultRow & { players: Player | null }>;
 };
 
-/** True si el error es «la tabla/relación no existe» (proyecto sin migrar). */
+/** True si el error es «la tabla/columna no existe» (proyecto sin migrar). */
 export function isMissingTableError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  const code = typeof (error as { code?: unknown })?.code === 'string' ? (error as { code: string }).code : '';
-  return /PGRST205|does not exist|schema cache|Could not find a relationship/i.test(`${code} ${message}`);
+  // supabase-js devuelve los errores de PostgREST como OBJETOS PLANOS
+  // ({ code, message, ... }), no como Error: leer ambos formatos.
+  const candidate = error as { code?: unknown; message?: unknown };
+  const message = error instanceof Error ? error.message : typeof candidate.message === 'string' ? candidate.message : '';
+  const code = typeof candidate.code === 'string' ? candidate.code : '';
+  return /PGRST205|PGRST200|does not exist|schema cache|Could not find a relationship/i.test(
+    `${code} ${message}`,
+  );
 }
 
 function wrapDbError(error: unknown): never {
+  // El error original SIEMPRE al log del servidor: el mensaje amable no
+  // alcanza para diagnosticar en producción.
+  console.error(
+    '[data] error de Supabase:',
+    error instanceof Error ? error.message : error,
+    typeof (error as { code?: unknown })?.code === 'string' ? `code=${(error as { code: string }).code}` : '',
+  );
   if (isMissingTableError(error)) {
     const detail = error instanceof Error ? error.message.slice(0, 60) : 'esquema incompleto';
     throw new MissingSetupError(detail);
