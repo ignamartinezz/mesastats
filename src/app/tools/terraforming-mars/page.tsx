@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { TMBoardTool } from '@/components/terraforming-mars/BoardTool.tsx';
+import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import { collectCorporations, getGames, getMatches } from '@/lib/data.ts';
 
 export const metadata: Metadata = { title: 'Tablero TM' };
@@ -9,6 +10,8 @@ export const metadata: Metadata = { title: 'Tablero TM' };
 export const dynamic = 'force-dynamic';
 
 export default async function TerraformingMarsToolPage() {
+  // Herramienta para el grupo logueado (y con perfil vinculado).
+  await requireAuthorizedPlayer();
   // Corporaciones ya cargadas en partidas TM de MesaStats (para sugerir en
   // el chip editable). Si la base no responde, el tablero funciona igual.
   let knownCorporations: string[] = [];

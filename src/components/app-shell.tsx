@@ -13,7 +13,6 @@ import {
   Gamepad2,
   History,
   Home,
-  LogOut,
   Plus,
   Users,
   Wrench,
@@ -23,6 +22,7 @@ import { logoutAction } from '../actions/auth.ts';
 import { cn } from '../lib/utils.ts';
 import { SiteFooter, SiteHeader } from './site-attribution.tsx';
 import { ThemeToggle } from './theme.tsx';
+import { UserMenu } from './auth/UserMenu.tsx';
 
 function isActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
@@ -73,8 +73,20 @@ function SidebarLink({
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export interface ShellSession {
+  playerName: string;
+  avatarUrl: string | null;
+  avatarColor: string | null;
+  role: 'admin' | 'member';
+  profileHref: string;
+  isAdmin: boolean;
+}
+
+export function AppShell({ session, children }: { session: ShellSession; children: ReactNode }) {
   const pathname = usePathname();
+  const signOut = () => {
+    void logoutAction();
+  };
 
   return (
     <div className="min-h-dvh">
@@ -97,13 +109,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
           ))}
         </nav>
-        <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-4">
+          <UserMenu
+            playerName={session.playerName}
+            avatarUrl={session.avatarUrl}
+            avatarColor={session.avatarColor}
+            role={session.role}
+            profileHref={session.profileHref}
+            onSignOut={signOut}
+          />
           <ThemeToggle />
-          <form action={logoutAction}>
-            <button type="submit" className="btn btn-ghost btn-sm">
-              <LogOut size={14} strokeWidth={2.5} /> Salir
-            </button>
-          </form>
         </div>
       </aside>
 
@@ -117,15 +132,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          <form action={logoutAction}>
-            <button
-              type="submit"
-              aria-label="Cerrar sesión"
-              className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <LogOut size={18} strokeWidth={2.5} />
-            </button>
-          </form>
+          <UserMenu
+            playerName={session.playerName}
+            avatarUrl={session.avatarUrl}
+            avatarColor={session.avatarColor}
+            role={session.role}
+            profileHref={session.profileHref}
+            onSignOut={signOut}
+          />
         </div>
       </header>
 

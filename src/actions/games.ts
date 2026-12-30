@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult, ActionResultWithData } from './action-result.ts';
-import { requireSession } from '../lib/auth.ts';
+import { requireAdmin } from '../lib/auth.ts';
 import { isMissingTableError } from '../lib/data.ts';
 import { slugify } from '../lib/games.ts';
 import { getSupabaseAdmin } from '../lib/supabase.ts';
@@ -26,7 +26,7 @@ async function uniqueSlug(base: string): Promise<string> {
 
 export async function createGameAction(input: unknown): Promise<ActionResultWithData<{ game: Game }>> {
   try {
-    await requireSession();
+    await requireAdmin();
     const parsed = gameInputSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' };
 
@@ -56,7 +56,7 @@ export async function createGameAction(input: unknown): Promise<ActionResultWith
 
 export async function updateGameAction(id: string, input: unknown): Promise<ActionResult> {
   try {
-    await requireSession();
+    await requireAdmin();
     if (!uuidSchema.safeParse(id).success) return { ok: false, error: 'Juego inválido.' };
     const parsed = gameInputSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' };
@@ -85,7 +85,7 @@ export async function updateGameAction(id: string, input: unknown): Promise<Acti
 /** Borrado físico: solo si no tiene partidas. */
 export async function deleteGameAction(id: string): Promise<ActionResult> {
   try {
-    await requireSession();
+    await requireAdmin();
     if (!uuidSchema.safeParse(id).success) return { ok: false, error: 'Juego inválido.' };
     const db = getSupabaseAdmin();
     const { count, error: countError } = await db

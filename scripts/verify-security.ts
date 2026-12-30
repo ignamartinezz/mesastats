@@ -13,13 +13,14 @@ import { join } from 'node:path';
 
 // Variables ficticias ANTES de importar los módulos (la validación de env
 // es lazy, al momento de uso).
-process.env.SESSION_SECRET = 'secreto-de-verificacion-0123456789abcdef';
 process.env.SUPABASE_URL = 'https://verify-test.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'verify-test-service-role-key';
-process.env.APP_ACCESS_PIN = '4321';
+process.env.GROUP_INVITE_CODE = 'codigo-de-verificacion';
+process.env.ADMIN_EMAIL = 'admin@verify.test';
 
-const { createSessionToken, verifySessionToken } = await import('../src/lib/session.ts');
-const { loginSchema, matchInputSchema, playerInputSchema } = await import('../src/lib/validations.ts');
+const { sanitizeRedirectPath, canEditMatch, canDemoteAdmin } = await import('../src/lib/security.ts');
+const { verifyInviteCode, checkInviteAttempts, registerInviteFailure, __resetInviteLimiterForTests } = await import('../src/lib/invite.ts');
+const { matchInputSchema, playerInputSchema } = await import('../src/lib/validations.ts');
 const { buildMatchMetadata, buildResultMetadata, validateGameMetadata } = await import('../src/lib/games.ts');
 const { computeLeaderboard, computeRanking } = await import('../src/lib/stats.ts');
 
@@ -43,21 +44,44 @@ async function collect(dir: string, files: string[] = []): Promise<string[]> {
   return files;
 }
 
-console.log('[1/5] Token de sesión (HMAC-SHA256 con Web Crypto)…');
+console.log('[1/5] Seguridad de auth: redirects, invitación y RBAC…');
 {
-  const secret = process.env.SESSION_SECRET as string;
-  const token = await createSessionToken(secret);
-  assert.ok(await verifySessionToken(token, secret), 'el token propio verifica');
-  assert.equal(await verifySessionToken(token, 'otro-secreto-largo-y-distinto'), null, 'secreto distinto');
-  assert.equal(await verifySessionToken('basura.total', secret), null, 'basura');
-  assert.equal(await verifySessionToken(null, secret), null, 'null');
-  pass('firma y verificación; rechaza secreto ajeno y tokens corruptos');
+  // Anti open-redirect: solo rutas internas relativas.
+  assert.equal(sanitizeRedirectPath('/stats'), '/stats', 'ruta interna');
+  assert.equal(sanitizeRedirectPath('/matches/new?game=catan'), '/matches/new?game=catan', 'con query');
+  assert.equal(sanitizeRedirectPath('https://evil.com'), null, 'absoluta externa');
+  assert.equal(sanitizeRedirectPath('//evil.com'), null, 'protocol-relative');
+  assert.equal(sanitizeRedirectPath('/\\evil.com'), null, 'backslash');
+  assert.equal(sanitizeRedirectPath('javascript:alert(1)'), null, 'javascript:');
+  assert.equal(sanitizeRedirectPath('stats'), null, 'sin slash inicial');
+  assert.equal(sanitizeRedirectPath(null), null, 'null');
+
+  // Invitación: comparación en tiempo constante con espacios sobrantes.
+  assert.equal(verifyInviteCode('  codigo-de-verificacion  ', 'codigo-de-verificacion'), true, 'con espacios sobrantes');
+  assert.equal(verifyInviteCode('', 'codigo-de-verificacion'), false, 'vacío');
+  assert.equal(verifyInviteCode('cualquiera', ''), false, 'esperado vacío');
+  assert.equal(verifyInviteCode('otra-cosa', 'codigo-de-verificacion'), false, 'incorrecto');
+
+  // Rate limiter: 5 fallas y a la 6.ª bloquea; reset para el siguiente test.
+  __resetInviteLimiterForTests();
+  for (let i = 0; i < 5; i += 1) registerInviteFailure('verify-key');
+  assert.equal(checkInviteAttempts('verify-key').allowed, false, 'bloquea al 6.º');
+  assert.ok(checkInviteAttempts('verify-key').retryAfterSeconds > 0, 'indica espera');
+  assert.equal(checkInviteAttempts('otra-key').allowed, true, 'otra clave no se ve afectada');
+  __resetInviteLimiterForTests();
+
+  // RBAC: dueño o admin edita; solo admin borra; último admin protegido.
+  assert.equal(canEditMatch({ playerId: 'p1', role: 'member' }, { recordedByPlayerId: 'p1' }), true, 'autor');
+  assert.equal(canEditMatch({ playerId: 'p2', role: 'member' }, { recordedByPlayerId: 'p1' }), false, 'ajeno');
+  assert.equal(canEditMatch({ playerId: 'p2', role: 'admin' }, { recordedByPlayerId: 'p1' }), true, 'admin');
+  assert.equal(canDemoteAdmin({ id: 'p1', role: 'admin' }, 'p2', 1), false, 'último admin');
+  assert.equal(canDemoteAdmin({ id: 'p1', role: 'admin' }, 'p1', 5), false, 'auto');
+  assert.equal(canDemoteAdmin({ id: 'p1', role: 'admin' }, 'p2', 2), true, 'con quórum');
+  pass('sanitiza redirects; invitación timing-safe + rate limit; RBAC protege al último admin');
 }
 
 console.log('[2/5] Esquemas zod rechazan entradas basura…');
 {
-  assert.equal(loginSchema.safeParse({ pin: '12' }).success, false, 'PIN corto');
-  assert.equal(loginSchema.safeParse({ pin: '9999' }).success, true, 'PIN válido');
   assert.equal(
     playerInputSchema.safeParse({ name: '', avatar_color: '#3b82f6' }).success,
     false,
@@ -120,7 +144,14 @@ console.log('[4/5] Ranking ponderado y casos límite…');
 
 console.log('[5/5] Auditoría de archivos: cero secretos en el cliente…');
 {
-  const FORBIDDEN = [/SUPABASE_SERVICE_ROLE_KEY/, /APP_ACCESS_PIN/, /SESSION_SECRET/, /process\.env/];
+  // process.env está vetado en el cliente SALVO las variables NEXT_PUBLIC_*
+  // (públicas por diseño, inlinadas al compilar: p. ej. el cliente de Auth).
+  const FORBIDDEN = [
+    /SUPABASE_SERVICE_ROLE_KEY/,
+    /GROUP_INVITE_CODE/,
+    /ADMIN_EMAIL\b/,
+    /process\.env\.(?!NEXT_PUBLIC_)[A-Z_]/,
+  ];
   const SERVER_MODULES = /from ['"](?:\.\.|@\/)\/?lib\/(?:supabase|auth|data|env)\.ts['"]/;
   const files = await collect('src');
   let clientFiles = 0;

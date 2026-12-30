@@ -4,14 +4,17 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { Archive, ArchiveRestore, LoaderCircle, Pencil, Plus, ShieldCheck, User, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, LoaderCircle, Pencil, Plus, Users } from 'lucide-react';
 
+import { setPlayerRoleAction, unlinkPlayerAction } from '../actions/auth.ts';
 import { createPlayerAction, setPlayerActiveAction, updatePlayerAction } from '../actions/players.ts';
 import { AVATAR_COLORS } from '../lib/games.ts';
 import type { LeaderboardRow } from '../lib/stats.ts';
 import { cn, formatPercent } from '../lib/utils.ts';
 import type { Player } from '../types/database.ts';
+import type { PlayerRole } from '../types/auth.ts';
 import { Modal } from './modal.tsx';
+import { PlayerLinkBadge } from './auth/PlayerLinkBadge.tsx';
 import { PlayerAvatar } from './player-avatar.tsx';
 import { useToast } from './toast.tsx';
 
@@ -119,7 +122,19 @@ export function PlayerFormModal({
   );
 }
 
-export function PlayersList({ players, leaderboard }: { players: Player[]; leaderboard: LeaderboardRow[] }) {
+export function PlayersList({
+  players,
+  leaderboard,
+  viewerPlayerId,
+  viewerIsAdmin,
+  activeAdminCount,
+}: {
+  players: Player[];
+  leaderboard: LeaderboardRow[];
+  viewerPlayerId: string;
+  viewerIsAdmin: boolean;
+  activeAdminCount: number;
+}) {
   const router = useRouter();
   const { showToast } = useToast();
   const rowsById = useMemo(() => new Map(leaderboard.map((r) => [r.playerId, r])), [leaderboard]);
@@ -144,6 +159,26 @@ export function PlayersList({ players, leaderboard }: { players: Player[]; leade
       router.refresh();
     } else {
       showToast({ title: 'No pudimos actualizar', description: result.error, variant: 'error' });
+    }
+  };
+
+  const handleUnlink = async (playerId: string) => {
+    const result = await unlinkPlayerAction(playerId);
+    if (result.ok) {
+      showToast({ title: 'Cuenta desvinculada', description: 'El perfil queda como perfil local.', variant: 'success' });
+      router.refresh();
+    } else {
+      showToast({ title: 'No se pudo desvincular', description: result.error, variant: 'error' });
+    }
+  };
+
+  const handleSetRole = async (playerId: string, role: PlayerRole) => {
+    const result = await setPlayerRoleAction(playerId, role);
+    if (result.ok) {
+      showToast({ title: role === 'admin' ? 'Ahora es admin' : 'Volvió a ser miembro', variant: 'success' });
+      router.refresh();
+    } else {
+      showToast({ title: 'No se pudo cambiar el rol', description: result.error, variant: 'error' });
     }
   };
 
@@ -179,15 +214,18 @@ export function PlayersList({ players, leaderboard }: { players: Player[]; leade
                       <p className="truncate text-xs text-muted-foreground">«{player.nickname}»</p>
                     ) : null}
                     <div className="mt-1.5">
-                      {player.auth_user_id ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-semibold text-success">
-                          <ShieldCheck size={11} strokeWidth={2.5} /> Cuenta vinculada
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                          <User size={11} strokeWidth={2.5} /> Perfil local · sin cuenta
-                        </span>
-                      )}
+                      <PlayerLinkBadge
+                        playerId={player.id}
+                        authUserId={player.auth_user_id}
+                        linkedEmail={player.linked_email}
+                        playerRole={player.role ?? 'member'}
+                        viewerIsAdmin={viewerIsAdmin}
+                        protectedAdmin={
+                          player.role === 'admin' && (activeAdminCount <= 1 || player.id === viewerPlayerId)
+                        }
+                        onUnlink={(playerId) => void handleUnlink(playerId)}
+                        onSetRole={(playerId, role) => void handleSetRole(playerId, role)}
+                      />
                     </div>
                   </div>
                 </div>
@@ -200,26 +238,30 @@ export function PlayersList({ players, leaderboard }: { players: Player[]; leade
                   <Link href={`/players/${player.id}`} className="btn btn-ghost btn-sm">
                     Ver perfil
                   </Link>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setModal({ open: true, player })}
-                  >
-                    <Pencil size={13} strokeWidth={2.5} /> Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => void toggleActive(player)}
-                    disabled={busyId === player.id}
-                  >
-                    {busyId === player.id ? (
-                      <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />
-                    ) : (
-                      <Archive size={13} strokeWidth={2.5} />
-                    )}
-                    Archivar
-                  </button>
+                  {viewerIsAdmin || player.id === viewerPlayerId ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setModal({ open: true, player })}
+                    >
+                      <Pencil size={13} strokeWidth={2.5} /> Editar
+                    </button>
+                  ) : null}
+                  {viewerIsAdmin ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => void toggleActive(player)}
+                      disabled={busyId === player.id}
+                    >
+                      {busyId === player.id ? (
+                        <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />
+                      ) : (
+                        <Archive size={13} strokeWidth={2.5} />
+                      )}
+                      Archivar
+                    </button>
+                  ) : null}
                 </div>
               </div>
             );
@@ -237,19 +279,21 @@ export function PlayersList({ players, leaderboard }: { players: Player[]; leade
                 <p className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">
                   {displayName(player)}
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => void toggleActive(player)}
-                  disabled={busyId === player.id}
-                >
-                  {busyId === player.id ? (
-                    <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />
-                  ) : (
-                    <ArchiveRestore size={13} strokeWidth={2.5} />
-                  )}
-                  Activar
-                </button>
+                {viewerIsAdmin ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => void toggleActive(player)}
+                    disabled={busyId === player.id}
+                  >
+                    {busyId === player.id ? (
+                      <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />
+                    ) : (
+                      <ArchiveRestore size={13} strokeWidth={2.5} />
+                    )}
+                    Activar
+                  </button>
+                ) : null}
               </div>
             ))}
           </div>

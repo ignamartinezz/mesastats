@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult, ActionResultWithData } from './action-result.ts';
-import { requireSession } from '../lib/auth.ts';
+import { requireAdmin, requireAuthorizedPlayer } from '../lib/auth.ts';
 import { isMissingTableError } from '../lib/data.ts';
 import { getSupabaseAdmin } from '../lib/supabase.ts';
 import { playerInputSchema, uuidSchema } from '../lib/validations.ts';
@@ -13,7 +13,8 @@ const MISSING_TABLE = 'Las tablas todavía no existen en Supabase: ejecutá supa
 
 export async function createPlayerAction(input: unknown): Promise<ActionResultWithData<{ player: Player }>> {
   try {
-    await requireSession();
+    // Cualquier miembro puede crear jugadores locales (sin cuenta).
+    await requireAuthorizedPlayer();
     const parsed = playerInputSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' };
 
@@ -40,7 +41,10 @@ export async function createPlayerAction(input: unknown): Promise<ActionResultWi
 
 export async function updatePlayerAction(id: string, input: unknown): Promise<ActionResult> {
   try {
-    await requireSession();
+    const session = await requireAuthorizedPlayer();
+    if (session.player.id !== id && !session.isAdmin) {
+      return { ok: false, error: 'Solo podés editar tu propio perfil (un admin puede editar cualquiera).' };
+    }
     if (!uuidSchema.safeParse(id).success) return { ok: false, error: 'Jugador inválido.' };
     const parsed = playerInputSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' };
@@ -64,10 +68,10 @@ export async function updatePlayerAction(id: string, input: unknown): Promise<Ac
   }
 }
 
-/** Archivar (o reactivar) sin borrar historial. */
+/** Archivar (o reactivar) sin borrar historial: solo admins. */
 export async function setPlayerActiveAction(id: string, isActive: boolean): Promise<ActionResult> {
   try {
-    await requireSession();
+    await requireAdmin();
     if (!uuidSchema.safeParse(id).success) return { ok: false, error: 'Jugador inválido.' };
     const db = getSupabaseAdmin();
     const { error } = await db.from('players').update({ is_active: isActive }).eq('id', id);
@@ -81,10 +85,13 @@ export async function setPlayerActiveAction(id: string, isActive: boolean): Prom
   }
 }
 
-/** Borrado físico: solo si no tiene partidas (si tiene, hay que archivar). */
+/** Borrado físico: solo admins, y jamás tu propio perfil. */
 export async function deletePlayerAction(id: string): Promise<ActionResult> {
   try {
-    await requireSession();
+    const session = await requireAdmin();
+    if (session.player.id === id) {
+      return { ok: false, error: 'No podés eliminar tu propio perfil.' };
+    }
     if (!uuidSchema.safeParse(id).success) return { ok: false, error: 'Jugador inválido.' };
     const db = getSupabaseAdmin();
     const { count, error: countError } = await db

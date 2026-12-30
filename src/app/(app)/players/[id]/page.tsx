@@ -5,6 +5,7 @@ import { Dices, Trophy } from 'lucide-react';
 import { MatchCard } from '@/components/match-card.tsx';
 import { PlayerActions } from '@/components/player-actions.tsx';
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
+import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import { WinsEvolutionChart } from '@/components/wins-evolution-chart.tsx';
 import { Badge, Card, PageHeader, StatCard } from '@/components/ui.tsx';
 import { getGames, getMatches, getPlayers, toHistoryMatches } from '@/lib/data.ts';
@@ -16,6 +17,7 @@ export const metadata: Metadata = { title: 'Perfil' };
 
 export default async function PlayerProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const session = await requireAuthorizedPlayer();
   const [players, matches, games] = await Promise.all([
     getPlayers({ includeInactive: true }),
     getMatches(),
@@ -58,7 +60,16 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <PlayerAvatar name={player.name} color={player.avatar_color} size="lg" />
+            {player.avatar_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={player.avatar_url}
+                alt={player.name}
+                className="size-14 rounded-full object-cover ring-1 ring-border"
+              />
+            ) : (
+              <PlayerAvatar name={player.name} color={player.avatar_color} size="lg" />
+            )}
             <div>
               <h2 className="text-lg font-extrabold leading-tight">{player.name}</h2>
               {player.nickname ? <p className="text-sm text-muted-foreground">«{player.nickname}»</p> : null}
@@ -72,7 +83,12 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
               </div>
             </div>
           </div>
-          <PlayerActions player={player} hasMatches={playerMatches.length > 0} />
+          <PlayerActions
+            player={player}
+            hasMatches={playerMatches.length > 0}
+            viewerIsAdmin={session.isAdmin}
+            isOwn={session.player.id === player.id}
+          />
         </div>
       </Card>
 

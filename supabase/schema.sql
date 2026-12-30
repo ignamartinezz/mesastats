@@ -12,8 +12,10 @@ create table if not exists public.players (
   name text not null,
   nickname text,
   avatar_color text,
-  auth_user_id uuid,               -- futuro: vínculo con Supabase Auth
-  role text default 'member',
+  auth_user_id uuid,               -- vínculo con la cuenta de Supabase Auth
+  avatar_url text,                 -- foto de perfil (Google), si la dio
+  linked_email text,                -- email con el que se vinculó
+  role text default 'member',      -- 'member' | 'admin'
   is_active boolean not null default true,
   created_at timestamptz not null default now()
 );

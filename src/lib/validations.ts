@@ -15,10 +15,6 @@ const hexColor = z
 
 /* ── auth ────────────────────────────────────────────────────────────── */
 
-export const loginSchema = z.object({
-  pin: z.string().regex(/^\d{4,8}$/, 'El PIN tiene entre 4 y 8 dígitos.'),
-});
-
 /* ── jugadores ───────────────────────────────────────────────────────── */
 
 export const playerInputSchema = z.object({

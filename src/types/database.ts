@@ -27,6 +27,8 @@ export interface Database {
           nickname: string | null
           avatar_color: string | null
           auth_user_id: string | null
+          avatar_url: string | null
+          linked_email: string | null
           role: string | null
           is_active: boolean
           created_at: string
@@ -37,6 +39,8 @@ export interface Database {
           nickname?: string | null
           avatar_color?: string | null
           auth_user_id?: string | null
+          avatar_url?: string | null
+          linked_email?: string | null
           role?: string | null
           is_active?: boolean
           created_at?: string
@@ -46,6 +50,8 @@ export interface Database {
           nickname?: string | null
           avatar_color?: string | null
           auth_user_id?: string | null
+          avatar_url?: string | null
+          linked_email?: string | null
           role?: string | null
           is_active?: boolean
         }

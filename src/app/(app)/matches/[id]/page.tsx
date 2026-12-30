@@ -6,7 +6,9 @@ import { Crown, Pencil } from 'lucide-react';
 import { DeleteMatchButton } from '@/components/delete-match-button.tsx';
 import { Badge } from '@/components/ui.tsx';
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
+import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import { getGameFormConfig, CATAN_COLORS } from '@/lib/games.ts';
+import { canEditMatch } from '@/lib/security.ts';
 import { getMatchById } from '@/lib/data.ts';
 import { displayScore, formatDateTime, metaBool, metaNumber, metaString } from '@/lib/utils.ts';
 import type { MatchResultView } from '@/lib/data.ts';
@@ -66,6 +68,13 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
   const config = getGameFormConfig(match.game.slug);
   const withScores = match.game.scoring_mode !== 'winner_only';
   const accent = match.game.accent_color ?? '#f5b642';
+
+  // Edita quien la registró (o un admin); elimina solo un admin.
+  const session = await requireAuthorizedPlayer();
+  const canEdit = canEditMatch(
+    { playerId: session.player.id, role: session.isAdmin ? 'admin' : 'member' },
+    { recordedByPlayerId: match.recordedByPlayerId ?? null },
+  );
 
   const matchBadges: React.ReactNode[] = [];
   for (const field of config.matchFields) {
@@ -157,10 +166,12 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
       ) : null}
 
       <div className="flex justify-end gap-2">
-        <Link href={`/matches/${match.id}/edit`} className="btn btn-ghost">
-          <Pencil size={16} strokeWidth={2.5} /> Editar
-        </Link>
-        <DeleteMatchButton matchId={match.id} gameName={match.game.name} />
+        {canEdit ? (
+          <Link href={`/matches/${match.id}/edit`} className="btn btn-ghost btn-sm">
+            <Pencil size={16} strokeWidth={2.5} /> Editar
+          </Link>
+        ) : null}
+        {session.isAdmin ? <DeleteMatchButton matchId={match.id} gameName={match.game.name} /> : null}
       </div>
     </div>
   );

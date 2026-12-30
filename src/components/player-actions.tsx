@@ -11,7 +11,17 @@ import { ConfirmDialog } from './modal.tsx';
 import { useToast } from './toast.tsx';
 import type { Player } from '../types/database.ts';
 
-export function PlayerActions({ player, hasMatches }: { player: Player; hasMatches: boolean }) {
+export function PlayerActions({
+  player,
+  hasMatches,
+  viewerIsAdmin,
+  isOwn,
+}: {
+  player: Player;
+  hasMatches: boolean;
+  viewerIsAdmin: boolean;
+  isOwn: boolean;
+}) {
   const router = useRouter();
   const { showToast } = useToast();
   const [editOpen, setEditOpen] = useState(false);
@@ -48,31 +58,37 @@ export function PlayerActions({ player, hasMatches }: { player: Player; hasMatch
 
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditOpen(true)}>
-        <Pencil size={13} strokeWidth={2.5} /> Editar
-      </button>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void toggleActive()} disabled={busy !== null}>
-        {busy === 'active' ? (
-          <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />
-        ) : player.is_active ? (
-          <Archive size={13} strokeWidth={2.5} />
-        ) : (
-          <ArchiveRestore size={13} strokeWidth={2.5} />
-        )}
-        {player.is_active ? 'Archivar' : 'Reactivar'}
-      </button>
-      {hasMatches ? (
-        <span
-          title="Tiene partidas registradas: se conserva el historial (archivalo si ya no juega)."
-          className="btn btn-ghost btn-sm cursor-not-allowed text-muted-foreground"
-        >
-          <Trash2 size={13} strokeWidth={2.5} /> Eliminar
-        </span>
-      ) : (
-        <button type="button" className="btn btn-ghost btn-sm text-danger" onClick={() => setDeleteOpen(true)}>
-          <Trash2 size={13} strokeWidth={2.5} /> Eliminar
+      {isOwn || viewerIsAdmin ? (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditOpen(true)}>
+          <Pencil size={13} strokeWidth={2.5} /> Editar
         </button>
-      )}
+      ) : null}
+      {viewerIsAdmin ? (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void toggleActive()} disabled={busy !== null}>
+          {busy === 'active' ? (
+            <LoaderCircle size={13} strokeWidth={2.5} className="animate-spin" />
+          ) : player.is_active ? (
+            <Archive size={13} strokeWidth={2.5} />
+          ) : (
+            <ArchiveRestore size={13} strokeWidth={2.5} />
+          )}
+          {player.is_active ? 'Archivar' : 'Reactivar'}
+        </button>
+      ) : null}
+      {viewerIsAdmin ? (
+        hasMatches ? (
+          <span
+            title="Tiene partidas registradas: se conserva el historial (archivalo si ya no juega)."
+            className="btn btn-ghost btn-sm cursor-not-allowed text-muted-foreground"
+          >
+            <Trash2 size={13} strokeWidth={2.5} /> Eliminar
+          </span>
+        ) : (
+          <button type="button" className="btn btn-ghost btn-sm text-danger" onClick={() => setDeleteOpen(true)}>
+            <Trash2 size={13} strokeWidth={2.5} /> Eliminar
+          </button>
+        )
+      ) : null}
 
       <PlayerFormModal
         key={`edit-${player.id}-${player.name}`}

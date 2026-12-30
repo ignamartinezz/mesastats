@@ -8,18 +8,20 @@ Registro de partidas de juegos de mesa del grupo, con estadísticas globales y p
 - **Tailwind CSS 4** + lucide-react (íconos) + Recharts (gráficos responsivos)
 - **Supabase (PostgreSQL)**, accedido **solo desde el servidor** con la service role key
 - **Zod** validando todos los inputs (formularios, Server Actions y Route Handlers)
-- **Sesión Fase 1**: PIN compartido → cookie firmada HMAC-SHA256 (HttpOnly, SameSite=Lax, 30 días)
+- **Login individual**: Google OAuth (PKCE) vía Supabase Auth + fallback email/contraseña, con onboarding por código de invitación y RBAC (admin / miembro); los perfiles locales sin cuenta siguen funcionando igual
 - Modo oscuro por defecto con toggle a claro; interfaz en español (Argentina)
 
 ## Setup local
 
 1. `npm install`
 2. Creá `.env.local` a partir de `.env.example` y completá:
-   - `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (Settings → API en Supabase)
-   - `APP_ACCESS_PIN` (4 a 8 dígitos, el del grupo)
-   - `SESSION_SECRET` (generá uno con `openssl rand -hex 32`)
-3. Si el proyecto Supabase está vacío, ejecutá `supabase/schema.sql` en el editor SQL: crea las tablas de forma idempotente y precarga Catán, Terraforming Mars, Splendor y La Campana. Si las tablas ya existen, no las toca.
-4. `npm run dev` → http://localhost:3000 (te va a pedir el PIN)
+   - `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Settings → API en Supabase)
+   - `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (solo servidor, nunca al navegador)
+   - `GROUP_INVITE_CODE` (el código del grupo para vincular perfiles)
+   - `ADMIN_EMAIL` (tu email: omite el código y entra como admin)
+3. Si las tablas ya existían, ejecutá `supabase/migrate-oauth.sql` una vez (agrega `avatar_url` y `linked_email` a `players`). Si el proyecto está vacío, ejecutá `supabase/schema.sql`.
+4. **Google OAuth**: en Supabase → Authentication → Providers → Google, habilitá el provider con el Client ID/Secret de Google Cloud (Credentials → OAuth Client, con redirect URI `https://<tuproyecto>.supabase.co/auth/v1/callback`).
+5. `npm run dev` → http://localhost:3000 (entrás con Google; la primera vez pedís el código del grupo o creás tu perfil)
 
 ## Scripts
 
@@ -42,8 +44,11 @@ Registro de partidas de juegos de mesa del grupo, con estadísticas globales y p
 ## Seguridad
 
 - Toda la data pasa por Server Actions / Route Handlers del servidor: RLS puede quedar sin políticas públicas.
-- La cookie de sesión es HttpOnly y está firmada (HMAC-SHA256); el middleware verifica la firma en cada request y las páginas vuelven a exigir sesión server-side.
-- El login con PIN tiene rate limit (8 intentos / 10 minutos por IP) y comparación timing-safe.
+- La sesión la maneja Supabase Auth con cookies httpOnly; el middleware refresca los tokens y redirige a `/login` (conservando `?next=` sanitizado), y las páginas vuelven a exigir sesión server-side.
+- El login es individual (Google OAuth con PKCE o email/contraseña) y **la sesión siempre se valida en el servidor con `supabase.auth.getUser()`** (nunca `getSession()`).
+- El onboarding exige `GROUP_INVITE_CODE` (comparación en tiempo constante, rate limit de 5 intentos / 15 min) para reclamar un perfil local existente o crear uno nuevo; el email de `ADMIN_EMAIL` omite el código y entra como admin.
+- RBAC: los miembros registran/editan sus partidas y crean perfiles locales; solo los admins eliminan partidas, editan las ajenas, gestionan juegos, archivan jugadores, desvinculan cuentas y cambian roles. El último admin activo no se puede degradar ni desvincular.
+- Los redirects post-login se sanitizan (solo rutas internas relativas) y todos los secretos viven solo en el servidor: el cliente de navegador usa exclusivamente las claves públicas `NEXT_PUBLIC_*`.
 - `npm run verify` audita que ningún componente `'use client'` contenga secretos ni imports de los módulos de servidor.
 
 ## Cómo se calcula el ranking
@@ -53,4 +58,4 @@ Registro de partidas de juegos de mesa del grupo, con estadísticas globales y p
 ## Preparado para lo que viene
 
 - **Fase 2 — foto del tablero (IA)**: `matches.board_image_url` y `ai_analysis` ya existen en el esquema, y el formulario de Catán muestra el badge «Próximamente».
-- **Cuentas individuales**: toda la sesión vive aislada en `src/lib/auth.ts` + `src/lib/session.ts`, y los jugadores ya muestran si están vinculados a una cuenta (`auth_user_id`) o son «Perfil local · sin cuenta». Migrar a Supabase Auth no toca el resto de la app.
+- **Cuentas individuales**: la sesión vive aislada en `src/lib/auth.ts` sobre los clientes de `@supabase/ssr` (`src/lib/supabase/{server,client}.ts`), y cada jugador muestra si está vinculado a una cuenta (`auth_user_id`) o es «Perfil local · sin cuenta»; cualquiera de esos perfiles puede reclamarse después desde `/onboarding`.

@@ -17,8 +17,10 @@ export class MissingConfigError extends Error {
 export interface ServerEnv {
   supabaseUrl: string;
   supabaseServiceKey: string;
-  appAccessPin: string;
-  sessionSecret: string;
+  /** Onboarding: código de invitación del grupo (comparación timing-safe). */
+  groupInviteCode: string;
+  /** Email del admin (case-insensitive, email verificado). Vacío = sin bypass. */
+  adminEmail: string;
 }
 
 let cached: ServerEnv | null = null;
@@ -29,10 +31,7 @@ export function getServerEnv(): ServerEnv {
   const missing: string[] = [];
   if (!process.env.SUPABASE_URL) missing.push('SUPABASE_URL');
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) missing.push('SUPABASE_SERVICE_ROLE_KEY');
-  if (!process.env.APP_ACCESS_PIN) missing.push('APP_ACCESS_PIN');
-  if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16) {
-    missing.push('SESSION_SECRET (mínimo 16 caracteres)');
-  }
+  if (!process.env.GROUP_INVITE_CODE) missing.push('GROUP_INVITE_CODE');
   if (missing.length > 0) {
     throw new MissingConfigError(
       `Falta configurar: ${missing.join(', ')}. En local van en .env.local (ver .env.example); en Vercel, en Project Settings → Environment Variables.`,
@@ -42,8 +41,8 @@ export function getServerEnv(): ServerEnv {
   cached = {
     supabaseUrl: process.env.SUPABASE_URL as string,
     supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY as string,
-    appAccessPin: process.env.APP_ACCESS_PIN as string,
-    sessionSecret: process.env.SESSION_SECRET as string,
+    groupInviteCode: process.env.GROUP_INVITE_CODE as string,
+    adminEmail: (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase(),
   };
   return cached;
 }

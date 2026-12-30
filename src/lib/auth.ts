@@ -1,67 +1,114 @@
 import 'server-only';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
+import type { AuthUser as SupabaseAuthUser } from '@supabase/supabase-js';
 
+import type { AuthUser, SessionContext } from '../types/auth.ts';
+import type { Player } from '../types/database.ts';
 import { getServerEnv } from './env.ts';
-import {
-  SESSION_COOKIE,
-  SESSION_MAX_AGE_SECONDS,
-  createSessionToken,
-  verifySessionToken,
-} from './session.ts';
+import { getSupabaseAdmin } from './supabase.ts';
+import { createSupabaseServerClient } from './supabase/server.ts';
 
 /**
- * Sesión de Fase 1 (PIN compartido). Toda la lógica de sesión vive acá:
- * cuando lleguen cuentas individuales (Supabase Auth), solo este módulo y
- * src/lib/session.ts cambian; el resto de la app sigue llamando
- * getSession() / requireSession().
+ * Sesión individual sobre Supabase Auth, del lado del servidor.
+ *
+ * La autenticación se valida SIEMPRE con auth.getUser() del cliente SSR
+ * (revalida el JWT de verdad contra el servidor de Auth); nunca con
+ * getSession(), que solo lee la cookie y no prueba nada. El player se
+ * resuelve con el cliente admin (service role) porque la tabla players no
+ * está sujeta a RLS por usuario.
  */
 
-export interface Session {
-  sub: string;
-  expiresAt: number;
+function metaString(user: SupabaseAuthUser, key: string): string | null {
+  const value = (user.user_metadata as Record<string, unknown> | null | undefined)?.[key];
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
-/** Lee y verifica la cookie de sesión. null = no logueado (o cookie inválida). */
-export async function getSession(): Promise<Session | null> {
-  const jar = await cookies();
-  const secret = process.env.SESSION_SECRET;
-  if (!secret) return null;
-  const payload = await verifySessionToken(jar.get(SESSION_COOKIE)?.value, secret);
-  if (!payload) return null;
-  return { sub: payload.sub, expiresAt: payload.exp };
+/**
+ * Email verificado: confirmado por Auth (email_confirmed_at/confirmed_at) o
+ * marcado como verificado por el proveedor OAuth en user_metadata.
+ */
+function isEmailVerified(user: SupabaseAuthUser): boolean {
+  if (user.email_confirmed_at != null || user.confirmed_at != null) return true;
+  return user.user_metadata?.email_verified === true;
 }
 
-/** Exige sesión: sin ella redirige a /login. Usar en layouts y actions. */
-export async function requireSession(): Promise<Session> {
+function toAuthUser(user: SupabaseAuthUser): AuthUser {
+  return {
+    id: user.id,
+    email: user.email ?? null,
+    emailVerified: isEmailVerified(user),
+    name: metaString(user, 'full_name') ?? metaString(user, 'name'),
+    avatarUrl: metaString(user, 'avatar_url') ?? metaString(user, 'picture'),
+  };
+}
+
+/**
+ * Contexto de sesión de la request, deduplicado con cache() de React: todos
+ * los componentes, layouts y actions del mismo render comparten UNA llamada
+ * a getUser() y UNA query de player.
+ *
+ * null ⇒ no hay usuario autenticado. Con usuario pero player null ⇒ falta
+ * vincular el perfil: la ruta correcta es /onboarding.
+ */
+export const getSession = cache(async (): Promise<SessionContext | null> => {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user) return null;
+
+  const { data: player, error: playerError } = await getSupabaseAdmin()
+    .from('players')
+    .select('*')
+    .eq('auth_user_id', user.id)
+    .maybeSingle();
+  if (playerError) {
+    // Tablas sin migrar o caída de la base: el usuario queda como
+    // «autenticado sin perfil» y el flujo lo manda a /onboarding, que es
+    // quien explica el problema. Igual dejamos el error registrado.
+    console.error('[auth] no pudimos resolver el player:', playerError.message);
+  }
+
+  const resolvedPlayer = (player ?? null) as Player | null;
+  const env = getServerEnv();
+  const isAdminByEmail =
+    env.adminEmail !== '' &&
+    user.email != null &&
+    user.email.toLowerCase() === env.adminEmail &&
+    isEmailVerified(user);
+
+  return {
+    user: toAuthUser(user),
+    player: resolvedPlayer,
+    isAdmin: resolvedPlayer?.role === 'admin' || isAdminByEmail,
+  };
+});
+
+/** Exige usuario autenticado: sin sesión redirige a /login. */
+export async function requireAuthenticatedUser(): Promise<SessionContext> {
   const session = await getSession();
   if (!session) redirect('/login');
   return session;
 }
 
-/** Opciones de la cookie firmada (HttpOnly, SameSite=Lax, Secure en prod). */
-export function sessionCookieOptions() {
-  return {
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  };
+/** Exige usuario autenticado y con perfil vinculado: sin perfil, /onboarding. */
+export async function requireAuthorizedPlayer(): Promise<SessionContext & { player: Player }> {
+  const session = await requireAuthenticatedUser();
+  if (!session.player) redirect('/onboarding');
+  return { ...session, player: session.player };
 }
 
-/** Compara el PIN enviado contra APP_ACCESS_PIN vía digeridos (timing-safe). */
-export function verifyAccessPin(pin: string): boolean {
-  const env = getServerEnv();
-  const submitted = createHash('sha256').update(pin, 'utf8').digest();
-  const expected = createHash('sha256').update(env.appAccessPin, 'utf8').digest();
-  return timingSafeEqual(submitted, expected);
-}
-
-/** Emite un token de sesión nuevo (lo firma con SESSION_SECRET). */
-export async function issueSessionToken(): Promise<string> {
-  const env = getServerEnv();
-  return createSessionToken(env.sessionSecret);
+/**
+ * Exige admin con perfil vinculado. Un admin por ADMIN_EMAIL que todavía no
+ * vinculó perfil va a /onboarding (ahí crea su perfil con rol admin); un
+ * usuario con perfil pero sin permisos, a /.
+ */
+export async function requireAdmin(): Promise<SessionContext & { player: Player }> {
+  const session = await requireAuthenticatedUser();
+  if (!session.player) redirect('/onboarding');
+  if (!session.isAdmin) redirect('/');
+  return { ...session, player: session.player };
 }

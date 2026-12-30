@@ -3,9 +3,10 @@
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult, ActionResultWithData } from './action-result.ts';
-import { requireSession } from '../lib/auth.ts';
+import { requireAdmin, requireAuthorizedPlayer } from '../lib/auth.ts';
 import { isMissingTableError } from '../lib/data.ts';
 import { buildMatchMetadata, buildResultMetadata, validateGameMetadata } from '../lib/games.ts';
+import { canEditMatch } from '../lib/security.ts';
 import { StatsValidationError, computeRanking } from '../lib/stats.ts';
 import { getSupabaseAdmin } from '../lib/supabase.ts';
 import { fromDatetimeLocalToIso } from '../lib/utils.ts';
@@ -20,7 +21,8 @@ const MISSING_TABLE = 'Las tablas todavía no existen en Supabase: ejecutá supa
  * para empates) y persiste la partida con sus resultados.
  */
 async function persistMatch(input: unknown, existingId?: string): Promise<ActionResultWithData<{ matchId: string }>> {
-  await requireSession();
+  // Cualquier miembro vinculado registra partidas; queda como autor.
+  const session = await requireAuthorizedPlayer();
 
   const parsed = matchInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' };
@@ -55,7 +57,7 @@ async function persistMatch(input: unknown, existingId?: string): Promise<Action
   }
 
   const cleanMatchMetadata: JsonObject = buildMatchMetadata(game.slug, data.metadata);
-  const matchValues = {
+  const baseValues = {
     game_id: game.id,
     played_at: playedIso,
     notes: data.notes || null,
@@ -64,13 +66,19 @@ async function persistMatch(input: unknown, existingId?: string): Promise<Action
 
   let matchId: string | null = existingId ?? null;
   if (existingId) {
-    const { error: updateError } = await db.from('matches').update(matchValues).eq('id', existingId);
+    // Al editar se conserva el autor original (la autorización la validó
+    // updateMatchAction antes de llegar acá).
+    const { error: updateError } = await db.from('matches').update(baseValues).eq('id', existingId);
     if (updateError) throw updateError;
     // Se reemplazan los resultados (no hay delta: la mesa puede cambiar).
     const { error: deleteError } = await db.from('match_results').delete().eq('match_id', existingId);
     if (deleteError) throw deleteError;
   } else {
-    const { data: inserted, error: insertError } = await db.from('matches').insert(matchValues).select('id').single();
+    const { data: inserted, error: insertError } = await db
+      .from('matches')
+      .insert({ ...baseValues, recorded_by_player_id: session.player.id })
+      .select('id')
+      .single();
     if (insertError) throw insertError;
     matchId = inserted?.id ?? null;
   }
@@ -119,6 +127,23 @@ export async function updateMatchAction(
 ): Promise<ActionResultWithData<{ matchId: string }>> {
   try {
     if (!uuidSchema.safeParse(matchId).success) return { ok: false, error: 'Partida inválida.' };
+    // Solo edita quien la registró (o un admin).
+    const session = await requireAuthorizedPlayer();
+    const db = getSupabaseAdmin();
+    const { data: existing } = await db
+      .from('matches')
+      .select('recorded_by_player_id')
+      .eq('id', matchId)
+      .maybeSingle();
+    if (!existing) return { ok: false, error: 'No encontramos esa partida.' };
+    if (
+      !canEditMatch(
+        { playerId: session.player.id, role: session.isAdmin ? 'admin' : 'member' },
+        { recordedByPlayerId: existing.recorded_by_player_id ?? null },
+      )
+    ) {
+      return { ok: false, error: 'Solo puede editarla quien la registró (o un admin).' };
+    }
     return await persistMatch(input, matchId);
   } catch (error) {
     if (isMissingTableError(error)) return { ok: false, error: MISSING_TABLE };
@@ -127,9 +152,10 @@ export async function updateMatchAction(
   }
 }
 
+/** Eliminar cualquier partida: solo admins. */
 export async function deleteMatchAction(matchId: string): Promise<ActionResult> {
   try {
-    await requireSession();
+    await requireAdmin();
     if (!uuidSchema.safeParse(matchId).success) return { ok: false, error: 'Partida inválida.' };
     const db = getSupabaseAdmin();
     const { error: resultsError } = await db.from('match_results').delete().eq('match_id', matchId);
