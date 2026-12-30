@@ -9,6 +9,7 @@ Registro de partidas de juegos de mesa del grupo, con estadísticas globales y p
 - **Supabase (PostgreSQL)**, accedido **solo desde el servidor** con la service role key
 - **Zod** validando todos los inputs (formularios, Server Actions y Route Handlers)
 - **Login individual**: Google OAuth (PKCE) vía Supabase Auth + fallback email/contraseña, con onboarding por código de invitación y RBAC (admin / miembro); los perfiles locales sin cuenta siguen funcionando igual
+- **Grupos de Juego**: una mesa por grupo de amigos con código/link de invitación, historial y estadísticas aisladas por alcance (sin perder las globales ni las partidas sueltas), jugadores locales invitados, «Juega en:» en cada perfil y roles owner/admin/member con protección del último owner
 - Modo oscuro por defecto con toggle a claro; interfaz en español (Argentina)
 
 ## Setup local
@@ -19,7 +20,7 @@ Registro de partidas de juegos de mesa del grupo, con estadísticas globales y p
    - `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (solo servidor, nunca al navegador)
    - `GROUP_INVITE_CODE` (el código del grupo para vincular perfiles)
    - `ADMIN_EMAIL` (tu email: omite el código y entra como admin)
-3. Si las tablas ya existían, ejecutá `supabase/migrate-oauth.sql` una vez (agrega `avatar_url` y `linked_email` a `players`). Si el proyecto está vacío, ejecutá `supabase/schema.sql`.
+3. Si las tablas ya existían, ejecutá en orden y una sola vez: `supabase/migrate-oauth.sql` (agrega `avatar_url`/`linked_email` a `players`) y `supabase/migrate-groups.sql` (tablas de Grupos de Juego + `matches.group_id`, con los `GRANT` a `service_role`). Si el proyecto está vacío, ejecutá `supabase/schema.sql` y las dos migraciones.
 4. **Google OAuth**: en Supabase → Authentication → Providers → Google, habilitá el provider con el Client ID/Secret de Google Cloud (Credentials → OAuth Client, con redirect URI `https://<tuproyecto>.supabase.co/auth/v1/callback`).
 5. `npm run dev` → http://localhost:3000 (entrás con Google; la primera vez pedís el código del grupo o creás tu perfil)
 
