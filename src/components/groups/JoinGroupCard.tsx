@@ -28,7 +28,7 @@ export function JoinGroupCard({ preview, code, onJoin, alreadyMember, groupHref 
     if (pending) return;
     const normalized = normalizeCode(rawCode);
     if (normalized.length < 4) {
-      setError('El código parece incompleto: tiene al menos 4 caracteres.');
+      setError('El código parece incompleto: tiene menos de 4 caracteres.');
       return;
     }
     setPending(true);

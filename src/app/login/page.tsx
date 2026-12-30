@@ -27,7 +27,7 @@ export default async function LoginPage({
         <LoginPanel nextPath={nextPath} initialError={initialError} />
         <p className="mt-8 text-center text-xs leading-relaxed text-muted-foreground">
           MesaStats sigue siendo privado: después del ingreso, hace falta el
-          código de invitación del grupo para vincilar tu perfil.
+          código de invitación del grupo para vincular tu perfil.
         </p>
       </div>
     </main>

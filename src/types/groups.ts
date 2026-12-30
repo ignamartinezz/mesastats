@@ -69,7 +69,7 @@ export const updateGroupSchema = createGroupSchema.partial().extend({
 });
 
 export const joinGroupSchema = z.object({
-  code: z.string().trim().min(4, 'El código es más largo.').max(32, 'Demasiado largo.'),
+  code: z.string().trim().min(4, 'El código tiene que tener al menos 4 caracteres.').max(32, 'Demasiado largo.'),
 });
 
 export const addLocalPlayerSchema = z.object({
