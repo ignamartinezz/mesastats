@@ -8,7 +8,7 @@ import { ArrowLeft, ChevronRight, History, MoreVertical, Pencil, Plus, RotateCcw
 import type { TMPlayerBoard, TopBarProps } from '../../types/terraforming-mars.ts';
 
 const ICON_BTN =
-  'flex h-10 min-w-10 shrink-0 select-none touch-manipulation items-center justify-center gap-1 rounded-lg border border-border bg-background px-2 text-sm font-semibold text-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-35';
+  'flex h-8 min-w-8 shrink-0 select-none touch-manipulation items-center justify-center gap-1 rounded-lg border border-border bg-background px-1.5 text-xs font-semibold text-foreground transition-colors active:bg-muted disabled:cursor-not-allowed disabled:opacity-35';
 
 function PlayerChip({
   player,
@@ -24,7 +24,7 @@ function PlayerChip({
       type="button"
       onClick={onSelect}
       aria-pressed={active}
-      className={`h-10 max-w-36 shrink-0 select-none touch-manipulation truncate rounded-lg border px-3 text-sm font-bold transition-colors ${
+      className={`h-8 max-w-32 shrink-0 select-none touch-manipulation truncate rounded-lg border px-2.5 text-xs font-bold transition-colors ${
         active
           ? 'border-transparent bg-accent text-accent-foreground ring-2 ring-accent/40'
           : 'border-border bg-background text-muted-foreground active:bg-muted'
@@ -80,12 +80,12 @@ export function TopBar({
 
   return (
     <div className="relative z-30 shrink-0 border-b border-border bg-card">
-      <div className="flex items-center gap-1.5 px-2 py-1.5">
+      <div className="flex items-center gap-1.5 px-2 py-1">
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={onExit}
-          className="flex h-10 shrink-0 select-none touch-manipulation items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-sm font-bold text-foreground transition-colors active:bg-muted"
+          className="flex h-8 shrink-0 select-none touch-manipulation items-center gap-1 rounded-lg border border-border bg-background px-2 text-xs font-bold text-foreground transition-colors active:bg-muted"
         >
           <ArrowLeft size={16} strokeWidth={2.5} />
           Salir
@@ -116,21 +116,21 @@ export function TopBar({
           <Pencil size={16} strokeWidth={2.5} />
         </button>
 
-        <span className="h-10 shrink-0 rounded-lg border border-border bg-muted px-2.5 text-xs font-semibold leading-10 text-muted-foreground">
+        <span className="h-8 shrink-0 rounded-lg border border-border bg-muted px-2 text-[11px] font-semibold leading-8 text-muted-foreground">
           {activePlayer?.corporation || 'Sin corp.'}
         </span>
 
-        <span className="h-10 shrink-0 rounded-lg bg-accent px-3 text-sm font-extrabold leading-10 text-accent-foreground">
+        <span className="h-8 shrink-0 rounded-lg bg-accent px-2.5 text-xs font-extrabold leading-8 text-accent-foreground">
           Gen {generacion}
         </span>
 
         {/* VT del tablero activo, bien destacado. */}
-        <div className="flex h-10 shrink-0 items-center gap-1 rounded-lg border-2 border-border bg-muted px-1">
+        <div className="flex h-8 shrink-0 items-center gap-1 rounded-lg border-2 border-border bg-muted px-1">
           <button
             type="button"
             onClick={() => onVtAdjust(-1)}
             aria-label="VT: -1"
-            className="grid h-10 w-10 select-none touch-manipulation place-items-center rounded-md text-xl font-bold text-foreground active:bg-background"
+            className="grid h-8 w-8 select-none touch-manipulation place-items-center rounded-md text-lg font-bold text-foreground active:bg-background"
           >
             −
           </button>
@@ -157,7 +157,7 @@ export function TopBar({
                 setEditingVt(true);
               }}
               aria-label={onVtSet ? 'Editar VT' : undefined}
-              className={`min-w-10 select-none touch-manipulation rounded-md text-center text-xl font-bold tabular-nums text-foreground ${
+              className={`min-w-8 select-none touch-manipulation rounded-md text-center text-lg font-bold tabular-nums text-foreground ${
                 onVtSet ? 'cursor-pointer active:bg-background' : 'cursor-default'
               }`}
             >
@@ -171,7 +171,7 @@ export function TopBar({
             type="button"
             onClick={() => onVtAdjust(+1)}
             aria-label="VT: +1"
-            className="grid h-10 w-10 select-none touch-manipulation place-items-center rounded-md text-xl font-bold text-foreground active:bg-background"
+            className="grid h-8 w-8 select-none touch-manipulation place-items-center rounded-md text-lg font-bold text-foreground active:bg-background"
           >
             +
           </button>
@@ -190,7 +190,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenHistory}
-          className="flex h-10 shrink-0 select-none touch-manipulation items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-sm font-semibold text-foreground transition-colors active:bg-muted"
+          className="flex h-8 shrink-0 select-none touch-manipulation items-center gap-1 rounded-lg border border-border bg-background px-2 text-xs font-semibold text-foreground transition-colors active:bg-muted"
         >
           <History size={16} strokeWidth={2.5} />
           Historial
@@ -210,7 +210,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onNextGeneration}
-          className="flex h-10 shrink-0 select-none touch-manipulation items-center gap-1 rounded-lg bg-accent px-3.5 text-sm font-extrabold text-accent-foreground transition-colors active:opacity-90"
+          className="flex h-8 shrink-0 select-none touch-manipulation items-center gap-1 rounded-lg bg-accent px-3 text-xs font-extrabold text-accent-foreground transition-colors active:opacity-90"
         >
           Pasar Gen
           <ChevronRight size={16} strokeWidth={2.5} />

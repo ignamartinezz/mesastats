@@ -191,7 +191,7 @@ export function TMBoardTool({ knownCorporations }: { knownCorporations: string[]
       {!bannerDismissed ? <LandscapeBanner onDismiss={() => setBannerDismissed(true)} /> : null}
 
       {/* Grilla 3×2 en horizontal, 2×3 en vertical */}
-      <main className="grid min-h-0 flex-1 grid-cols-2 grid-rows-3 gap-2.5 p-2.5 landscape:grid-cols-3 landscape:grid-rows-2 landscape:overflow-hidden">
+      <main className="grid grid-cols-2 gap-2 p-2 landscape:min-h-0 landscape:flex-1 landscape:grid-cols-3 landscape:grid-rows-2 landscape:overflow-hidden">
         {cards.map((resourceKey) => {
           const meta = TM_RESOURCE_META[resourceKey];
           const countersOf = counters(resourceKey);

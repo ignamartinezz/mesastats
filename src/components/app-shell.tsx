@@ -15,8 +15,8 @@ import {
   Home,
   LogOut,
   Plus,
-  Sprout,
   Users,
+  Wrench,
 } from 'lucide-react';
 
 import { logoutAction } from '../actions/auth.ts';
@@ -34,7 +34,7 @@ const BOTTOM_NAV = [
   { href: '/matches', label: 'Partidas', icon: History },
   { href: '/matches/new', label: 'Registrar', icon: Plus, center: true },
   { href: '/stats', label: 'Stats', icon: ChartColumnBig },
-  { href: '/tools/terraforming-mars', label: 'Tablero', icon: Sprout },
+  { href: '/tools', label: 'Herramientas', icon: Wrench },
   { href: '/players', label: 'Jugadores', icon: Users },
 ] as const;
 
@@ -45,7 +45,7 @@ const SIDEBAR_NAV = [
   { href: '/stats', label: 'Estadísticas', icon: ChartColumnBig },
   { href: '/players', label: 'Jugadores', icon: Users },
   { href: '/games', label: 'Juegos', icon: Gamepad2 },
-  { href: '/tools/terraforming-mars', label: 'Tablero TM', icon: Sprout },
+  { href: '/tools', label: 'Herramientas', icon: Wrench },
 ] as const;
 
 function SidebarLink({
@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
+                  'flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium tracking-tight transition-colors',
                   isActive(pathname, item.href) ? 'text-accent' : 'text-muted-foreground',
                 )}
               >
