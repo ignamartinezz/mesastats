@@ -10,6 +10,7 @@ Registro de partidas de juegos de mesa del grupo, con estadísticas globales y p
 - **Zod** validando todos los inputs (formularios, Server Actions y Route Handlers)
 - **Login individual**: Google OAuth (PKCE) vía Supabase Auth + fallback email/contraseña, con onboarding por código de invitación y RBAC (admin / miembro); los perfiles locales sin cuenta siguen funcionando igual
 - **Grupos de Juego**: una mesa por grupo de amigos con código/link de invitación, historial y estadísticas aisladas por alcance (sin perder las globales ni las partidas sueltas), jugadores locales invitados, «Juega en:» en cada perfil y roles owner/admin/member con protección del último owner
+- **Dune: Imperium**: desempate oficial (PV → Especia → Solari → Agua → Tropas) en vivo y al guardar, edición/expansiones/rondas, catálogo de 23 líderes con autocompletado, colores únicos por mesa, alianzas y Maestro de Espadas/Alto Consejo, y panel de stats propio (top líderes, alianzas ganadoras, winrate por color) en Global, por Grupo y Partidas sueltas
 - Modo oscuro por defecto con toggle a claro; interfaz en español (Argentina)
 
 ## Setup local
