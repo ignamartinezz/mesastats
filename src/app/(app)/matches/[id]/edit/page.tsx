@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui.tsx';
 import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import {
   collectCorporations,
+  collectDuneLeaders,
   getActiveGroupMembers,
   getActiveGroupsForPlayer,
   getGames,
@@ -30,6 +31,7 @@ export default async function EditMatchPage({ params }: { params: Promise<{ id: 
     getActiveGroupsForPlayer(session.player.id),
   ]);
   const corporations = collectCorporations(matches);
+  const duneKnownLeaders = collectDuneLeaders(matches);
 
   const groupMembers: Record<string, string[]> = {};
   for (const group of activeGroups) {
@@ -64,6 +66,7 @@ export default async function EditMatchPage({ params }: { params: Promise<{ id: 
         corporations={corporations}
         groups={activeGroups.map((g) => ({ id: g.groupId, name: g.name, icon: g.icon, accentColor: g.accentColor }))}
         groupMembers={groupMembers}
+        duneKnownLeaders={duneKnownLeaders}
         initial={initial}
       />
     </div>

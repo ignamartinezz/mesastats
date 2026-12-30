@@ -184,6 +184,19 @@ export function collectCorporations(matches: MatchView[]): Record<string, string
   return out;
 }
 
+/** Líderes de Dune: Imperium usados antes (para sugerir en el autocompletado). */
+export function collectDuneLeaders(matches: MatchView[]): string[] {
+  const set = new Set<string>();
+  for (const m of matches) {
+    if (m.game.slug !== 'dune-imperium') continue;
+    for (const r of m.results) {
+      const leader = metaString(r.metadata, 'leader');
+      if (leader !== null) set.add(leader);
+    }
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
 /* ── Grupos de juego (v2) ──────────────────────────────────────────────────
  * Todas degradan amablemente si el dueño todavía no corrió
  * supabase/migrate-groups.sql: listas vacías en vez de romper la app.

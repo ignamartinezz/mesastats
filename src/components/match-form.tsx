@@ -25,6 +25,20 @@ import { createMatchAction, updateMatchAction } from '../actions/matches.ts';
 import { createPlayerAction } from '../actions/players.ts';
 import { addLocalPlayerToGroupAction } from '../actions/groups.ts';
 import {
+  DUNE_COLORS,
+  leaderCatalogFor,
+  rankDuneResults,
+} from '../lib/dune-imperium.ts';
+import { DuneMatchFields } from './games/dune-imperium/DuneMatchFields.tsx';
+import { DunePlayerFields } from './games/dune-imperium/DunePlayerFields.tsx';
+import type {
+  DuneColor,
+  DuneExpansion,
+  DuneFaction,
+  DuneMatchMetadata,
+  DuneResultMetadata,
+} from '../types/dune-imperium.ts';
+import {
   AVATAR_COLORS,
   buildMatchMetadata,
   buildResultMetadata,
@@ -58,15 +72,32 @@ export interface MatchFormInitial {
 interface RowState {
   score: string;
   manualWinner: boolean;
-  meta: Record<string, string | number | boolean>;
+  meta: Record<string, EditableValue>;
 }
 
-type EditableValue = string | number | boolean;
+type EditableValue = string | number | boolean | string[];
 
 function toEditableMeta(raw: Record<string, unknown> | null | undefined): Record<string, EditableValue> {
   const out: Record<string, EditableValue> = {};
   for (const [key, value] of Object.entries(raw ?? {})) {
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') out[key] = value;
+    else if (Array.isArray(value) && value.every((item) => typeof item === 'string')) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * Metadata de resultado de Dune guardada (tiebreakers anidado) → estado
+ * plano del form (tb_spice/tb_solari/tb_water/tb_troops).
+ */
+function toDuneEditableResult(raw: Record<string, unknown> | null | undefined): Record<string, EditableValue> {
+  const out = toEditableMeta(raw);
+  const tb = raw ? (raw as { tiebreakers?: unknown }).tiebreakers : undefined;
+  if (tb && typeof tb === 'object') {
+    for (const key of ['spice', 'solari', 'water', 'troops'] as const) {
+      const value = (tb as Record<string, unknown>)[key];
+      if (typeof value === 'number' && Number.isFinite(value)) out[`tb_${key}`] = value;
+    }
   }
   return out;
 }
@@ -94,6 +125,7 @@ export function MatchForm({
   corporations,
   groups,
   groupMembers,
+  duneKnownLeaders,
   initial,
   prefill,
 }: {
@@ -102,14 +134,18 @@ export function MatchForm({
   corporations: Record<string, string[]>;
   /** Grupos activos del usuario (para elegir mesa) — vacío si no tiene. */
   groups: Array<{ id: string; name: string; icon: string | null; accentColor: string | null }>;
-  /** Miembros activos por grupo (para priorizarlos en el paso de jugadores). */
+  /** Miembros activos por grupo (para priorizarlos al elegir jugadores). */
   groupMembers: Record<string, string[]>;
+  /** Líderes de Dune usados en partidas anteriores (sugerencias del autocompletado). */
+  duneKnownLeaders: string[];
   initial?: MatchFormInitial;
   prefill?: MatchFormPrefill;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const isEdit = initial !== undefined;
+  const initialGame = initial ? games.find((g) => g.id === initial.gameId) : undefined;
+  const isDuneInitial = initialGame?.slug === 'dune-imperium';
 
   const [step, setStep] = useState(0);
   const [gameId, setGameId] = useState<string | null>(initial?.gameId ?? prefill?.gameId ?? null);
@@ -128,7 +164,7 @@ export function MatchForm({
       out[r.playerId] = {
         score: r.score === null ? '' : String(r.score),
         manualWinner: initial !== undefined && games.find((g) => g.id === initial.gameId)?.scoring_mode === 'winner_only' ? r.isWinner : false,
-        meta: toEditableMeta(r.metadata),
+        meta: isDuneInitial ? toDuneEditableResult(r.metadata) : toEditableMeta(r.metadata),
       };
     }
     return out;
@@ -176,6 +212,17 @@ export function MatchForm({
   const preview: RankedPlayer[] | null = useMemo(() => {
     if (!game || selected.length < 2) return null;
     try {
+      if (game.slug === 'dune-imperium') {
+        // Desempate oficial en vivo: PV → Especia → Solari → Agua → Tropas.
+        return rankDuneResults(
+          selected.map((id) => ({
+            playerId: id,
+            score: withScores ? parseScore(rows[id]?.score ?? '') : null,
+            isWinnerOverride: overrideFor(id),
+            metadata: rows[id]?.meta ?? null,
+          })),
+        );
+      }
       return computeRanking(
         selected.map((id) => ({
           playerId: id,
@@ -198,6 +245,141 @@ export function MatchForm({
 
   const autoTie =
     preview !== null && preview.filter((r) => r.isWinner).length > 1 && !anyManualWinner && withScores;
+
+  /* ── Dune: Imperium ── valores derivados y adaptadores de estado ── */
+  const isDune = game?.slug === 'dune-imperium';
+  const duneEdition =
+    matchMeta.edition === 'Base' || matchMeta.edition === 'Uprising'
+      ? (matchMeta.edition as 'Base' | 'Uprising')
+      : undefined;
+  const duneExpansions: DuneExpansion[] = Array.isArray(matchMeta.expansions)
+    ? matchMeta.expansions.filter(
+        (value): value is DuneExpansion =>
+          value === 'Rise of Ix' || value === 'Immortality' || value === 'Bloodlines',
+      )
+    : [];
+  const duneMatchValue: Partial<DuneMatchMetadata> = {
+    edition: duneEdition,
+    expansions: duneExpansions,
+    rounds: typeof matchMeta.rounds === 'number' ? matchMeta.rounds : undefined,
+  };
+  const handleDuneMatchPatch = (patch: Partial<DuneMatchMetadata>) => {
+    setMatchMeta((current) => {
+      const out = { ...current };
+      if ('edition' in patch) {
+        if (patch.edition) out.edition = patch.edition;
+        else delete out.edition;
+      }
+      if ('expansions' in patch) {
+        if (Array.isArray(patch.expansions)) out.expansions = patch.expansions;
+        else delete out.expansions;
+      }
+      if ('rounds' in patch) {
+        if (typeof patch.rounds === 'number') out.rounds = patch.rounds;
+        else delete out.rounds;
+      }
+      return out;
+    });
+  };
+
+  const duneTiebreakNeeded = useMemo(() => {
+    if (!isDune || !withScores || selected.length < 2) return false;
+    const scores = selected
+      .map((id) => parseScore(rows[id]?.score ?? ''))
+      .filter((score): score is number => score !== null);
+    if (scores.length < 2) return false;
+    const top = Math.max(...scores);
+    return scores.filter((score) => score === top).length >= 2;
+  }, [isDune, withScores, selected, rows]);
+
+  /** Estado plano del form → valor tipado para DunePlayerFields. */
+  const toDuneRowValue = (meta: Record<string, EditableValue>): Partial<DuneResultMetadata> => {
+    const value: Partial<DuneResultMetadata> = {};
+    if (typeof meta.leader === 'string' && meta.leader.trim() !== '') value.leader = meta.leader;
+    if (
+      meta.color === 'Rojo' ||
+      meta.color === 'Azul' ||
+      meta.color === 'Verde' ||
+      meta.color === 'Amarillo'
+    ) {
+      value.color = meta.color;
+    }
+    if (
+      typeof meta.tb_spice === 'number' ||
+      typeof meta.tb_solari === 'number' ||
+      typeof meta.tb_water === 'number' ||
+      typeof meta.tb_troops === 'number'
+    ) {
+      value.tiebreakers = {
+        spice: typeof meta.tb_spice === 'number' ? meta.tb_spice : undefined,
+        solari: typeof meta.tb_solari === 'number' ? meta.tb_solari : undefined,
+        water: typeof meta.tb_water === 'number' ? meta.tb_water : undefined,
+        troops: typeof meta.tb_troops === 'number' ? meta.tb_troops : undefined,
+      };
+    }
+    if (Array.isArray(meta.alliances)) {
+      value.alliances = meta.alliances.filter(
+        (faction): faction is DuneFaction =>
+          faction === 'Emperador' ||
+          faction === 'Gremio Espacial' ||
+          faction === 'Bene Gesserit' ||
+          faction === 'Fremen',
+      );
+    }
+    if (meta.swordmaster === true) value.swordmaster = true;
+    if (meta.high_council === true) value.high_council = true;
+    return value;
+  };
+
+  /** Patch tipado de DunePlayerFields → estado plano (tb_*, flags, arrays). */
+  const applyDuneRowPatch = (id: string, patch: Partial<DuneResultMetadata>) => {
+    setRows((current) => {
+      const row = current[id] ?? { score: '', manualWinner: false, meta: {} };
+      const meta: Record<string, EditableValue> = { ...row.meta };
+      if ('leader' in patch) {
+        if (patch.leader) meta.leader = patch.leader;
+        else delete meta.leader;
+      }
+      if ('color' in patch) {
+        if (patch.color) meta.color = patch.color;
+        else delete meta.color;
+      }
+      if ('tiebreakers' in patch) {
+        for (const key of ['spice', 'solari', 'water', 'troops'] as const) {
+          const num = patch.tiebreakers?.[key];
+          if (typeof num === 'number') meta[`tb_${key}`] = num;
+          else delete meta[`tb_${key}`];
+        }
+      }
+      if ('alliances' in patch) {
+        if (patch.alliances && patch.alliances.length > 0) meta.alliances = patch.alliances;
+        else delete meta.alliances;
+      }
+      if ('swordmaster' in patch) {
+        if (patch.swordmaster) meta.swordmaster = true;
+        else delete meta.swordmaster;
+      }
+      if ('high_council' in patch) {
+        if (patch.high_council) meta.high_council = true;
+        else delete meta.high_council;
+      }
+      return { ...current, [id]: { ...row, meta } };
+    });
+  };
+
+  const duneTakenColors = (id: string): DuneColor[] =>
+    selected.flatMap((other) => {
+      if (other === id) return [];
+      const color = rows[other]?.meta.color;
+      return typeof color === 'string' && (DUNE_COLORS as string[]).includes(color) ? [color as DuneColor] : [];
+    });
+
+  const duneTakenLeaders = (id: string): string[] =>
+    selected.flatMap((other) => {
+      if (other === id) return [];
+      const leader = rows[other]?.meta.leader;
+      return typeof leader === 'string' && leader.trim() !== '' ? [leader] : [];
+    });
 
   const setRow = (id: string, patch: Partial<RowState>) => {
     setRows((current) => {
@@ -506,7 +688,9 @@ export function MatchForm({
             />
           </div>
 
-          {(config?.matchFields ?? []).map((field) => (
+          {game.slug === 'dune-imperium' ? (
+            <DuneMatchFields value={duneMatchValue} onChange={handleDuneMatchPatch} />
+          ) : (config?.matchFields ?? []).map((field) => (
             <MatchFieldInput
               key={field.key}
               field={field}
@@ -704,8 +888,23 @@ export function MatchForm({
                   ) : null}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  {mode === 'winner_only' ? (
+                {isDune ? (
+                  <DunePlayerFields
+                    playerId={id}
+                    playerName={displayName(p)}
+                    value={toDuneRowValue(row.meta)}
+                    onChange={(patch) => applyDuneRowPatch(id, patch)}
+                    score={mode === 'winner_only' ? undefined : row.score}
+                    onScoreChange={mode === 'winner_only' ? undefined : (score) => setRow(id, { score })}
+                    takenColors={duneTakenColors(id)}
+                    takenLeaders={duneTakenLeaders(id)}
+                    leaderCatalog={leaderCatalogFor(duneEdition, duneExpansions)}
+                    knownLeaders={duneKnownLeaders}
+                    tiebreakNeeded={duneTiebreakNeeded}
+                  />
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {mode === 'winner_only' ? (
                     <button
                       type="button"
                       onClick={() => setRow(id, { manualWinner: !row.manualWinner })}
@@ -735,18 +934,19 @@ export function MatchForm({
                     </div>
                   )}
 
-                  {(config?.playerFields ?? []).map((field) => (
-                    <PlayerFieldInput
-                      key={field.key}
-                      field={field}
-                      value={row.meta[field.key]}
-                      disabledOptions={field.key === 'color' ? takenColors : []}
-                      datalistId={`corp-${game.id}`}
-                      datalist={corporations[game.id] ?? []}
-                      onChange={(value) => setRowMeta(id, field.key, value)}
-                    />
-                  ))}
-                </div>
+                    {(config?.playerFields ?? []).map((field) => (
+                      <PlayerFieldInput
+                        key={field.key}
+                        field={field}
+                        value={row.meta[field.key]}
+                        disabledOptions={field.key === 'color' ? takenColors : []}
+                        datalistId={`corp-${game.id}`}
+                        datalist={corporations[game.id] ?? []}
+                        onChange={(value) => setRowMeta(id, field.key, value)}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 {mode !== 'winner_only' && (autoTie || row.manualWinner) ? (
                   <button

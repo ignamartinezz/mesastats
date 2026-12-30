@@ -6,6 +6,7 @@ import type { ActionResult, ActionResultWithData } from './action-result.ts';
 import { requireAdmin, requireAuthorizedPlayer } from '../lib/auth.ts';
 import { isMissingTableError } from '../lib/data.ts';
 import { buildMatchMetadata, buildResultMetadata, validateGameMetadata } from '../lib/games.ts';
+import { rankDuneResults } from '../lib/dune-imperium.ts';
 import { canEditMatch } from '../lib/security.ts';
 import { StatsValidationError, computeRanking } from '../lib/stats.ts';
 import { getSupabaseAdmin } from '../lib/supabase.ts';
@@ -47,10 +48,24 @@ async function persistMatch(input: unknown, existingId?: string): Promise<Action
 
   let ranked;
   try {
-    ranked = computeRanking(
-      data.results.map((r) => ({ playerId: r.playerId, score: r.score, isWinnerOverride: r.isWinnerOverride })),
-      game.scoring_mode,
-    );
+    if (game.slug === 'dune-imperium') {
+      // Desempate oficial de Dune: PV → Especia → Solari → Agua → Tropas.
+      // La metadata llega plana (tb_*) desde el form y anidada desde la DB:
+      // rankDuneResults lee ambas formas.
+      ranked = rankDuneResults(
+        data.results.map((r) => ({
+          playerId: r.playerId,
+          score: r.score,
+          isWinnerOverride: r.isWinnerOverride,
+          metadata: r.metadata ?? null,
+        })),
+      );
+    } else {
+      ranked = computeRanking(
+        data.results.map((r) => ({ playerId: r.playerId, score: r.score, isWinnerOverride: r.isWinnerOverride })),
+        game.scoring_mode,
+      );
+    }
   } catch (error) {
     if (error instanceof StatsValidationError) return { ok: false, error: error.message };
     throw error;

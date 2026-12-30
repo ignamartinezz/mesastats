@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ChevronRight, Crown } from 'lucide-react';
 
 import type { MatchView } from '../lib/data.ts';
-import { displayScore, formatRelative } from '../lib/utils.ts';
+import { displayScore, formatRelative, metaString } from '../lib/utils.ts';
 import { PlayerAvatar } from './player-avatar.tsx';
 
 export function MatchCard({
@@ -14,6 +14,13 @@ export function MatchCard({
   /** Grupo de la partida, si se quiere mostrar el chip (solo datos públicos). */
   group?: { name: string; icon: string | null; accentColor: string | null };
 }) {
+  // Dune: resumen compacto — edición y líder con el que ganó la mesa.
+  const duneEdition = match.game.slug === 'dune-imperium' ? metaString(match.metadata, 'edition') : null;
+  const duneWinnerLeader = (() => {
+    if (match.game.slug !== 'dune-imperium') return null;
+    const winner = match.results.find((r) => r.isWinner);
+    return winner ? metaString(winner.metadata, 'leader') : null;
+  })();
   const winners = match.results.filter((r) => r.isWinner);
   const others = match.results.filter((r) => !r.isWinner);
   const withScores = match.game.scoring_mode !== 'winner_only';
@@ -33,6 +40,15 @@ export function MatchCard({
             <p className="truncate font-semibold leading-tight">{match.game.name}</p>
             <p className="truncate text-xs text-muted-foreground">
               {formatRelative(match.playedAt)} · {match.results.length} jugadores
+              {duneEdition || duneWinnerLeader ? (
+                <>
+                  {' · '}
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    🏜️ {duneEdition ?? 'Dune'}
+                    {duneWinnerLeader ? ` · ganó ${duneWinnerLeader}` : ''}
+                  </span>
+                </>
+              ) : null}
               {group ? (
                 <>
                   {' · '}

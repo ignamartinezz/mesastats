@@ -5,11 +5,13 @@ import { Crown, Pencil } from 'lucide-react';
 
 import { DeleteMatchButton } from '@/components/delete-match-button.tsx';
 import { MatchGroupAssign } from '@/components/groups/MatchGroupAssign.tsx';
+import { DuneMatchDetail } from '@/components/games/dune-imperium/DuneMatchDetail.tsx';
 import { Badge } from '@/components/ui.tsx';
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
 import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import { getActiveGroupsForPlayer, getGroupById } from '@/lib/data.ts';
 import { getGameFormConfig, CATAN_COLORS } from '@/lib/games.ts';
+import { duneMatchMetadataSchema, duneResultMetadataSchema, type DuneMatchDetailResult } from '@/types/dune-imperium.ts';
 import { canEditMatch } from '@/lib/security.ts';
 import { getMatchById } from '@/lib/data.ts';
 import { displayScore, formatDateTime, metaBool, metaNumber, metaString } from '@/lib/utils.ts';
@@ -101,6 +103,31 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
     }
   }
 
+  // Dune: Imperium → visualización dedicada en vez de los chips genéricos.
+  const isDune = match.game.slug === 'dune-imperium';
+  const duneMatchMeta = duneMatchMetadataSchema.safeParse(match.metadata ?? {});
+  const duneResults: DuneMatchDetailResult[] = match.results.map((result) => {
+    const parsed = duneResultMetadataSchema.safeParse(result.metadata ?? {});
+    return {
+      playerId: result.playerId,
+      playerName: result.player?.nickname || result.player?.name || 'Jugador',
+      score: result.score,
+      isWinner: result.isWinner,
+      rank: result.rank,
+      metadata: parsed.success ? parsed.data : null,
+    };
+  });
+  // ¿La partida se definió por desempate? Empate en el PV top + recursos cargados.
+  const duneScores = match.results.map((r) => r.score).filter((score): score is number => score !== null);
+  const duneTopScore = duneScores.length > 0 ? Math.max(...duneScores) : null;
+  const duneTiedAtTop =
+    duneTopScore !== null && match.results.filter((r) => r.score === duneTopScore).length >= 2;
+  const duneDecidedByTiebreak =
+    duneTiedAtTop &&
+    duneResults.some(
+      (r) => r.score === duneTopScore && Object.values(r.metadata?.tiebreakers ?? {}).some((v) => v !== undefined),
+    );
+
   return (
     <div className="space-y-4">
       <div className="card overflow-hidden p-0">
@@ -128,11 +155,19 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
           </div>
         </div>
 
-        {matchBadges.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 border-t border-border p-3">{matchBadges}</div>
-        ) : null}
+        {isDune ? (
+          <DuneMatchDetail
+            matchMetadata={duneMatchMeta.success ? duneMatchMeta.data : null}
+            results={duneResults}
+            decidedByTiebreak={duneDecidedByTiebreak}
+          />
+        ) : (
+          <>
+            {matchBadges.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5 border-t border-border p-3">{matchBadges}</div>
+            ) : null}
 
-        <ol>
+            <ol>
           {match.results.map((result) => (
             <li
               key={result.id}
@@ -159,7 +194,9 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
               ) : null}
             </li>
           ))}
-        </ol>
+            </ol>
+          </>
+        )}
       </div>
 
       {match.notes ? (

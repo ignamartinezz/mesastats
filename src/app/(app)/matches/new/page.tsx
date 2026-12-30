@@ -7,6 +7,7 @@ import { EmptyState, PageHeader } from '@/components/ui.tsx';
 import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import {
   collectCorporations,
+  collectDuneLeaders,
   getActiveGroupMembers,
   getActiveGroupsForPlayer,
   getGames,
@@ -37,6 +38,7 @@ export default async function NewMatchPage({
     getActiveGroupsForPlayer(session.player.id),
   ]);
   const corporations = collectCorporations(matches);
+  const duneKnownLeaders = collectDuneLeaders(matches);
 
   // Miembros activos por grupo (para priorizarlos al elegir la mesa).
   const groupMembers: Record<string, string[]> = {};
@@ -97,6 +99,7 @@ export default async function NewMatchPage({
           corporations={corporations}
           groups={groups}
           groupMembers={groupMembers}
+          duneKnownLeaders={duneKnownLeaders}
           prefill={Object.keys(prefill).length > 0 ? prefill : undefined}
         />
       )}

@@ -95,6 +95,12 @@ export function getGameFormConfig(slug: string): GameFormConfig {
   return GAME_FORM_CONFIGS[slug] ?? { matchFields: [], playerFields: [] };
 }
 
+import {
+  buildDuneMatchMetadata,
+  buildDuneResultMetadata,
+  validateDuneMatch,
+} from './dune-imperium.ts';
+
 /**
  * Valida la metadata específica del juego (después del parseo genérico de
  * zod). Devuelve mensajes de error listos para mostrar; [] = todo bien.
@@ -104,6 +110,14 @@ export function validateGameMetadata(
   matchMetadata: Record<string, unknown> | null | undefined,
   results: Array<{ playerId: string; metadata: Record<string, unknown> | null | undefined }>,
 ): string[] {
+  if (slug === 'dune-imperium') {
+    // Desempates, colores/líderes únicos, rondas y expansiones (lib dedicada).
+    return validateDuneMatch(
+      matchMetadata ?? null,
+      results.map((r) => ({ playerId: r.playerId, metadata: r.metadata ?? null })),
+    );
+  }
+
   const errors: string[] = [];
 
   if (slug === 'catan') {
@@ -171,11 +185,13 @@ function cleanMetadata(fields: FieldDef[], raw: Record<string, unknown> | null |
 
 /** Metadata a nivel partida, blanqueada según el juego. */
 export function buildMatchMetadata(slug: string, raw: Record<string, unknown> | null | undefined): JsonObject {
+  if (slug === 'dune-imperium') return buildDuneMatchMetadata(raw) as unknown as JsonObject;
   return cleanMetadata(getGameFormConfig(slug).matchFields, raw);
 }
 
 /** Metadata por jugador, blanqueada según el juego. */
 export function buildResultMetadata(slug: string, raw: Record<string, unknown> | null | undefined): JsonObject {
+  if (slug === 'dune-imperium') return buildDuneResultMetadata(raw) as unknown as JsonObject;
   return cleanMetadata(getGameFormConfig(slug).playerFields, raw);
 }
 

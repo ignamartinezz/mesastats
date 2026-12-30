@@ -7,6 +7,8 @@ import { ScoreDistributionChart } from '@/components/score-distribution-chart.ts
 import { WinsEvolutionChart, type ChartPlayer } from '@/components/wins-evolution-chart.tsx';
 import { Badge, Card, EmptyState, PageHeader } from '@/components/ui.tsx';
 import { CATAN_COLORS, SCORING_MODE_LABELS } from '@/lib/games.ts';
+import { computeDuneStats } from '@/lib/dune-imperium.ts';
+import { DuneStatsPanel } from '@/components/games/dune-imperium/DuneStatsPanel.tsx';
 import { getGames, getPlayers } from '@/lib/data.ts';
 import { loadScopedView } from '@/lib/scope.ts';
 import {
@@ -321,6 +323,11 @@ async function GameStatsTab({
   const scores = gameHistory.flatMap((h) => h.results.map((r) => r.score)).filter((s): s is number => s !== null);
   const bins = scoreHistogram(scores, 8);
   const recordPlayer = summary.record ? playersById.get(summary.record.playerId) : null;
+  const duneStats =
+    game.slug === 'dune-imperium' ? computeDuneStats(gameHistory, [...playersById.values()]) : null;
+  const duneRecordHolder = duneStats?.recordScore?.playerId
+    ? playersById.get(duneStats.recordScore.playerId)
+    : undefined;
 
   return (
     <div className="space-y-5">
@@ -435,6 +442,12 @@ async function GameStatsTab({
       {game.slug === 'catan' ? <CatanCard matches={gameHistory} /> : null}
       {game.slug === 'terraforming-mars' ? <TerraformingMarsCard matches={gameHistory} playersById={playersById} /> : null}
       {game.slug === 'splendor' ? <SplendorCard matches={gameHistory} /> : null}
+      {duneStats ? (
+        <DuneStatsPanel
+          stats={duneStats}
+          recordHolderName={duneRecordHolder ? duneRecordHolder.nickname || duneRecordHolder.name : undefined}
+        />
+      ) : null}
     </div>
   );
 }

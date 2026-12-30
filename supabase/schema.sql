@@ -79,6 +79,7 @@ from (
     ('catan', 'Catán', '🏝️', '#f59e0b', 'highest_wins'),
     ('terraforming-mars', 'Terraforming Mars', '🔴', '#ef4444', 'highest_wins'),
     ('splendor', 'Splendor', '💎', '#8b5cf6', 'highest_wins'),
-    ('la-campana', 'La Campana', '🔔', '#14b8a6', 'winner_only')
+    ('la-campana', 'La Campana', '🔔', '#14b8a6', 'winner_only'),
+    ('dune-imperium', 'Dune: Imperium', '🏜️', '#d97706', 'highest_wins')
 ) as seed (slug, name, icon, accent_color, scoring_mode)
 where not exists (select 1 from public.games g where g.slug = seed.slug);

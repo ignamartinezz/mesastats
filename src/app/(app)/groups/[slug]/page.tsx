@@ -7,9 +7,11 @@ import { GroupHeaderActions } from '@/components/groups/GroupHeaderActions.tsx';
 import { GroupMembersPanel } from '@/components/groups/GroupMembersPanel.tsx';
 import { MatchCard } from '@/components/match-card.tsx';
 import { Badge, Card, StatCard } from '@/components/ui.tsx';
+import { DuneStatsPanel } from '@/components/games/dune-imperium/DuneStatsPanel.tsx';
 import { WinsEvolutionChart, type ChartPlayer } from '@/components/wins-evolution-chart.tsx';
 import { requireAuthorizedPlayer } from '@/lib/auth.ts';
 import { canManageGroup } from '@/lib/groups.ts';
+import { computeDuneStats } from '@/lib/dune-imperium.ts';
 import { getActiveGroupMembers, getActiveGroupsForPlayer, getGroupBySlug, getMatches, getPlayers, toHistoryMatches } from '@/lib/data.ts';
 import { buildCumulativeWins, computeLeaderboard } from '@/lib/stats.ts';
 import { formatDate, formatPercent } from '@/lib/utils.ts';
@@ -98,6 +100,15 @@ export default async function GroupDetailPage({
     for (const p of series.players.slice(0, 8)) row[p.playerId] = p.wins[index] ?? 0;
     return row;
   });
+
+  // Dune: Imperium dentro del grupo (solo si la mesa jugó al menos una vez).
+  const duneGame = groupMatches.find((m) => m.game.slug === 'dune-imperium')?.game;
+  const duneHistory = duneGame ? history.filter((h) => h.gameId === duneGame.id) : [];
+  const duneStats = duneGame && duneHistory.length > 0 ? computeDuneStats(duneHistory, players) : null;
+  const duneRecordHolder = duneStats?.recordScore?.playerId
+    ? playersById.get(duneStats.recordScore.playerId)
+    : undefined;
+  const duneRecordHolderName = duneRecordHolder ? duneRecordHolder.nickname || duneRecordHolder.name : undefined;
 
   return (
     <div className="space-y-4">
@@ -219,6 +230,8 @@ export default async function GroupDetailPage({
               <WinsEvolutionChart data={chartData} players={chartPlayers} />
             </Card>
           ) : null}
+
+          {duneStats ? <DuneStatsPanel stats={duneStats} recordHolderName={duneRecordHolderName} /> : null}
 
           {groupMatches.length > 0 ? (
             <div className="space-y-2.5">
