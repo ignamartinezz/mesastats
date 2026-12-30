@@ -213,6 +213,8 @@ export interface TopBarProps {
   canUndo: boolean;
   onUndo: () => void;
   onOpenHistory: () => void;
+  /** Abre la confirmación del paso de generación. */
+  onNextGeneration: () => void;
   onExit: () => void;
   wakeLockSupported: boolean;
   wakeLockActive: boolean;

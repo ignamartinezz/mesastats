@@ -179,6 +179,7 @@ export function TMBoardTool({ knownCorporations }: { knownCorporations: string[]
         canUndo={tm.canUndo}
         onUndo={tm.undo}
         onOpenHistory={() => setHistoryOpen(true)}
+        onNextGeneration={() => setGenOpen(true)}
         onExit={() => router.push('/')}
         wakeLockSupported={tm.wakeLockSupported}
         wakeLockActive={tm.wakeLockActive}

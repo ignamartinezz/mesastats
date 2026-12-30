@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Dices, Plus, Trophy, Users } from 'lucide-react';
+import { Dices, Plus, Sprout, Trophy, Users } from 'lucide-react';
 
 import { MatchCard } from '@/components/match-card.tsx';
 import { PlayerAvatar } from '@/components/player-avatar.tsx';
@@ -83,9 +83,14 @@ export default async function HomePage() {
         />
       </div>
 
-      <Link href="/matches/new" className="btn btn-primary h-12 w-full text-base">
-        <Plus size={18} strokeWidth={2.5} /> Registrar partida
-      </Link>
+      <div className="flex gap-2">
+        <Link href="/matches/new" className="btn btn-primary h-12 flex-1 text-base">
+          <Plus size={18} strokeWidth={2.5} /> Registrar partida
+        </Link>
+        <Link href="/tools/terraforming-mars" className="btn btn-ghost h-12 shrink-0 px-3.5 text-sm">
+          <Sprout size={18} strokeWidth={2.5} /> Tablero TM
+        </Link>
+      </div>
 
       <section>
         <div className="mb-3 flex items-center justify-between">

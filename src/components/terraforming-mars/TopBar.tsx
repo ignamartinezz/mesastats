@@ -3,7 +3,7 @@
 /** Barra superior ultra compacta: jugadores, generación, VT y menú. */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, History, MoreVertical, Pencil, Plus, RotateCcw, Sun, Undo2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, History, MoreVertical, Pencil, Plus, RotateCcw, Sun, Undo2 } from 'lucide-react';
 
 import type { TMPlayerBoard, TopBarProps } from '../../types/terraforming-mars.ts';
 
@@ -48,6 +48,7 @@ export function TopBar({
   canUndo,
   onUndo,
   onOpenHistory,
+  onNextGeneration,
   onExit,
   wakeLockSupported,
   wakeLockActive,
@@ -79,7 +80,8 @@ export function TopBar({
 
   return (
     <div className="relative z-30 shrink-0 border-b border-border bg-card">
-      <div className="flex items-center gap-1.5 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex items-center gap-1.5 px-2 py-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={onExit}
@@ -201,6 +203,17 @@ export function TopBar({
           className={ICON_BTN}
         >
           <MoreVertical size={18} strokeWidth={2.5} />
+        </button>
+      </div>
+
+        {/* Botón primario destacado, SIEMPRE visible (fijado, fuera del scroll). */}
+        <button
+          type="button"
+          onClick={onNextGeneration}
+          className="flex h-10 shrink-0 select-none touch-manipulation items-center gap-1 rounded-lg bg-accent px-3.5 text-sm font-extrabold text-accent-foreground transition-colors active:opacity-90"
+        >
+          Pasar Gen
+          <ChevronRight size={16} strokeWidth={2.5} />
         </button>
       </div>
 
