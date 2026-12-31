@@ -30,6 +30,19 @@ export default async function LoginPage({
           MesaStats sigue siendo privado: después del ingreso, hace falta el
           código de invitación del grupo para vincular tu perfil.
         </p>
+        <footer className="mt-6 border-t border-border pt-5 text-center text-xs">
+          <p className="font-medium text-muted-foreground">
+            Aplicación hecha por Ignacio Martinez · 2026
+          </p>
+          <a
+            href="https://github.com/ignamartinezz"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1 inline-block text-muted-foreground underline decoration-dotted underline-offset-4 transition-colors hover:text-foreground"
+          >
+            github.com/ignamartinezz
+          </a>
+        </footer>
       </div>
     </main>
   );
