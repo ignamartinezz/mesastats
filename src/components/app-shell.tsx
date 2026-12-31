@@ -2,7 +2,9 @@
 
 /**
  * Shell de la app: barra inferior fija en móvil (con botón central de
- * «registrar partida») y sidebar en escritorio.
+ * «registrar partida») y sidebar en escritorio. Sin encabezado: la atribución,
+ * los controles de sesión y el link de GitHub viven todos en el pie de
+ * página unificado que cierra cada vista.
  */
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -20,7 +22,6 @@ import {
 
 import { logoutAction } from '../actions/auth.ts';
 import { cn } from '../lib/utils.ts';
-import { SiteFooter, SiteHeader } from './site-attribution.tsx';
 import { ThemeToggle } from './theme.tsx';
 import { UserMenu } from './auth/UserMenu.tsx';
 import { GroupSwitcher } from './groups/GroupSwitcher.tsx';
@@ -157,35 +158,37 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Header (móvil) */}
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur md:hidden">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-accent text-accent-foreground">
-            <Dices size={18} strokeWidth={2.5} />
-          </span>
-          <span className="text-base font-extrabold tracking-tight">MesaStats</span>
-        </Link>
-        <div className="flex min-w-0 items-center gap-2">
-          <GroupSwitcher activeScope={activeScope} options={scopeOptions} onChange={handleScopeChange} />
-        </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle />
-          <UserMenu
-            playerName={session.playerName}
-            avatarUrl={session.avatarUrl}
-            avatarColor={session.avatarColor}
-            role={session.role}
-            profileHref={session.profileHref}
-            onSignOut={signOut}
-          />
-        </div>
-      </header>
+      {/* Contenido: sin encabezado; el pie unificado cierra la vista */}
 
       <div className="md:pl-60">
         <main className="mx-auto w-full max-w-5xl px-4 pb-28 pt-4 md:px-8 md:pb-12 md:pt-8">
-          <SiteHeader />
           {children}
-          <SiteFooter />
+          <footer className="mt-8 border-t border-border pt-5 text-center text-xs">
+            {/* En móvil el pie unificado absorbe los controles que estaban en el encabezado */}
+            <div className="mb-4 flex flex-wrap items-center justify-center gap-3 md:hidden">
+              <GroupSwitcher activeScope={activeScope} options={scopeOptions} onChange={handleScopeChange} />
+              <ThemeToggle />
+              <UserMenu
+                playerName={session.playerName}
+                avatarUrl={session.avatarUrl}
+                avatarColor={session.avatarColor}
+                role={session.role}
+                profileHref={session.profileHref}
+                onSignOut={signOut}
+              />
+            </div>
+            <p className="font-medium text-muted-foreground">
+              Aplicación hecha por Ignacio Martinez · 2026
+            </p>
+            <a
+              href="https://github.com/ignamartinezz"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-block text-muted-foreground underline decoration-dotted underline-offset-4 transition-colors hover:text-foreground"
+            >
+              github.com/ignamartinezz
+            </a>
+          </footer>
         </main>
       </div>
 
